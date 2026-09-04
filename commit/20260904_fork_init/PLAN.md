@@ -4,7 +4,7 @@
 
 Stella v2（JR貨物 在線表示）の**位置計算ロジックだけ**を複製し、
 仙台市営地下鉄・東北大学キャンパスバスの走行位置表示アプリとして
-`C:\Users\f_ta4\Desktop\sendai-transit` に独立リポジトリを起こす。
+`C:\Users\f_ta4\Documents\sendai-transit` に独立リポジトリを起こす。
 
 既存プログラム（ODTI / Stella）とは**コード・DB・ポート・サーバーをすべて分離**する。
 

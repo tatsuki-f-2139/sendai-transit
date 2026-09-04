@@ -2,7 +2,7 @@
 
 ## 1. 直接影響
 
-**なし。** 本作業は `C:\Users\f_ta4\Desktop\sendai-transit` に新規ファイルを作るだけで、
+**なし。** 本作業は `C:\Users\f_ta4\Documents\sendai-transit` に新規ファイルを作るだけで、
 `C:\Users\f_ta4\Desktop\project`（odti-data）配下は 1 バイトも変更していない。
 Stella v2 のソース・DB・稼働中のローカルサーバー（3000/3001）には触れていない。
 
