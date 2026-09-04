@@ -75,7 +75,7 @@
 | # | 準備 | 状況 |
 |---|------|------|
 | 1 | GitHub リポジトリを作って push する（開発ルール2、URL 記載のため必須） | **完了** https://github.com/tatsuki-f-2139/sendai-transit （private） |
-| 2 | 審査員が触れる公開 URL を用意する | 未着手。private なので GitHub Pages は不可 → **Cloudflare Pages**（`DEPLOY.md`） |
+| 2 | 審査員が触れる公開 URL を用意する | **完了** https://tatsuki-f-2139.github.io/sendai-transit/ （main への push で自動デプロイ） |
 | 2b | 審査員がコードを見られるようにする（private のままでよいか、審査員を collaborator に招くか、提出直前に public にするか） | **要判断** |
 | 3 | スクリーンショット | **完了** `docs/screenshots/`（スマホ表示 390×844・2倍解像度で4枚）。撮り直しは `docs/screenshots/README.md` の手順で |
 | 4 | アーキテクチャ図 | 未作成 |

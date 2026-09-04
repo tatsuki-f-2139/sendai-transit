@@ -2,13 +2,17 @@
 
 調査日: 2026-09-04
 
-## 結論
+## 結論 — **GitHub Pages で公開済み**
 
-**静的ホスティングだけで成立する。** サーバも DB も要らない。
+**https://tatsuki-f-2139.github.io/sendai-transit/**
 
-ただしリポジトリは **private** で運用すると決めたため、GitHub Pages の無料枠は使えない
-（Pages を無料で使えるのは public リポジトリのみ）。
-private のまま無料で公開するなら **Cloudflare Pages**（private リポジトリに対応・無料）を使う。
+静的ホスティングだけで成立する。サーバも DB も要らない。
+main へ push すると `.github/workflows/pages.yml` が
+「出典 → バンドル → 静的書き出し → Pages」を回して自動でデプロイする。
+
+リポジトリは **private のまま**、**サイトだけ公開**という構成
+（Pages の `public: true`。Pages を private リポジトリで使うには GitHub Pro 以上が要る）。
+無料枠だけで済ませたい場合は public にするか、**Cloudflare Pages**（private 対応・無料）に移す。
 配信するものは同じ静的ファイルなので、下の設計はホスティング先を問わず変わらない。
 
 理由は単純で、このアプリには**リアルタイムの入力が無い**から。
@@ -60,7 +64,7 @@ DB は**取り込みの検証と編集のためにローカルでだけ**使う�
 | 2 | `pnpm --filter @sendai/api bundle` で `apps/web/public/data/bundle.json` を生成 | 完了 |
 | 3 | Web を「バンドルを読んでブラウザで計算」に切り替え（地図・一覧・時刻照会すべて API 不要） | 完了 |
 | 4 | `next.config.ts` に静的書き出しモード（`NEXT_PUBLIC_STATIC=1` で `output: 'export'`） | 完了 |
-| 5 | ホスティングへの接続（Cloudflare Pages） | **未着手** |
+| 5 | ホスティングへの接続 | **完了**（GitHub Pages。`.github/workflows/pages.yml`） |
 | 6 | `/editor` は API が要るのでローカル専用。静的版ではヘッダのリンクを出さない | 完了 |
 
 ### 手順
@@ -118,7 +122,7 @@ pnpm --filter @sendai/web build:static      # → apps/web/out/
 
 ## 注意点
 
-- GitHub Pages は**公開リポジトリなら無料**。**本リポジトリは private なので使えない**（GitHub Pro 以上が必要）
+- GitHub Pages は**公開リポジトリなら無料**。本リポジトリは private だが、Pro 相当のプランで有効化できている
 - GitHub Pages を使う場合の URL は `https://<user>.github.io/<repo>/` なので `basePath` の設定が必須。
   Cloudflare Pages は独自サブドメイン（`<project>.pages.dev`）のルート配信なので `basePath` 不要
 - Pages の制限: 1サイト 1GB、帯域 100GB/月、ビルド 10回/時。この規模では余裕

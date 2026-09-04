@@ -2,6 +2,9 @@
 
 仙台市営地下鉄（南北線・東西線）と東北大学キャンパスバスの走行位置を地図表示する Web アプリ。
 
+**公開先: https://tatsuki-f-2139.github.io/sendai-transit/**
+（main へ push すると GitHub Actions が自動でデプロイする）
+
 Stella v2（JR貨物 在線表示）の位置計算ロジックを複製して起こした**独立リポジトリ**。
 コード・DB・サーバーはすべて分離しており、Stella のテーブルや API には依存しない。
 
