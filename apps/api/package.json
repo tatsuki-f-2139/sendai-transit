@@ -10,7 +10,11 @@
     "subway:fetch": "tsx scripts/subway/fetch.ts",
     "subway:build": "tsx scripts/subway/build.ts",
     "subway:load": "tsx scripts/subway/load.ts",
-    "subway:verify": "tsx scripts/subway/verify.ts"
+    "subway:verify": "tsx scripts/subway/verify.ts",
+    "campusbus:fetch": "tsx scripts/campusbus/fetch.ts",
+    "campusbus:build": "tsx scripts/campusbus/build.ts",
+    "campusbus:verify": "tsx scripts/campusbus/verify.ts",
+    "campusbus:load": "tsx scripts/campusbus/load.ts"
   },
   "dependencies": {
     "@hono/node-server": "^1.13.7",
