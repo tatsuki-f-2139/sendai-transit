@@ -34,6 +34,10 @@ interface SrcTrip {
   lineCode: string
   dayType: string
   tripType?: string
+  /** 便の表示名（キャンパスバスのみ）。臨時便は本便の路線に相乗りするので別に持つ */
+  serviceName?: string
+  /** 臨時増便か（キャンパスバスのみ） */
+  isExtra?: boolean
   stops: SrcStopTime[]
 }
 /** subway.json は line_stops を stops に持ち、campusbus.json は別配列に持つ */
@@ -139,8 +143,9 @@ function main(): void {
   }
 
   // --- 便 ---
-  // [tripNo, lineIdx, tripType, dayType, 始発の分, [[stopIdx, 始発からの経過分, 種別], ...]]
-  const trips: [string, number, string, string, number, [number, number, number][]][] = []
+  // [tripNo, lineIdx, tripType, dayType, 始発の分, [[stopIdx, 経過分, 種別], ...], 臨時か, 便の表示名]
+  // 表示名は路線名と同じなら空文字（臨時便だけが別名を持つ）
+  const trips: [string, number, string, string, number, [number, number, number][], number, string][] = []
   for (const [src, defaultType] of [[subway, 'subway'], [bus, 'campus_bus']] as const) {
     for (const t of src.trips) {
       const li = lineIdx.get(t.lineCode)
@@ -151,7 +156,12 @@ function main(): void {
         if (si == null) throw new Error(`便 ${t.tripNo} の停留所 ${s.stopCode} がありません`)
         return [si, toMinutes(s.time, s.day) - base, STOP_TYPE_CODE[s.stopType] ?? 0]
       })
-      trips.push([t.tripNo, li, t.tripType ?? defaultType, t.dayType, base, seq])
+      const lineName = lines[li][1]
+      trips.push([
+        t.tripNo, li, t.tripType ?? defaultType, t.dayType, base, seq,
+        t.isExtra ? 1 : 0,
+        t.serviceName && t.serviceName !== lineName ? t.serviceName : '',
+      ])
     }
   }
 

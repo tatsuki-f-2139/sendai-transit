@@ -18,8 +18,8 @@ type RawLine = [string, string, string, [number, number][]]
 type RawLineStop = [number, number, number, number]
 /** [stopIdx, 始発からの経過分, 停車種別] */
 type RawStopTime = [number, number, number]
-/** [便名, lineIdx, 種別, 運行日区分, 始発の分, 停車列] */
-type RawTrip = [string, number, string, string, number, RawStopTime[]]
+/** [便名, lineIdx, 種別, 運行日区分, 始発の分, 停車列, 臨時か(0|1), 便の表示名] */
+type RawTrip = [string, number, string, string, number, RawStopTime[], number?, string?]
 
 interface RawBundle {
   generatedAt: string
@@ -57,6 +57,10 @@ export interface BundleTrip {
   dayType: string
   lineId: number
   lineName: string
+  /** 画面に出す系統名。臨時便は本便の路線に相乗りするので路線名と別（例「臨時便 川内⇄青葉山（青葉山行（朝））」） */
+  serviceName: string
+  /** 臨時増便か */
+  isExtra: boolean
   destination: string | null
   stops: TimetableStop[]
 }
@@ -97,7 +101,7 @@ function decode(raw: RawBundle): Bundle {
     membershipsOf.get(si)!.push({ lineId: lineIdOf(li), positionOnLine: pos })
   }
 
-  const trips: BundleTrip[] = raw.trips.map(([tripNo, li, tripType, dayType, base, seq], tripId) => {
+  const trips: BundleTrip[] = raw.trips.map(([tripNo, li, tripType, dayType, base, seq, extra, label], tripId) => {
     const lineId = lineIdOf(li)
     const stops: TimetableStop[] = seq.map(([si, delta, typeCode], k) => {
       const [, name, lat, lon] = raw.stops[si]
@@ -130,6 +134,8 @@ function decode(raw: RawBundle): Bundle {
       dayType,
       lineId,
       lineName: raw.lines[li][1],
+      serviceName: label || raw.lines[li][1],
+      isExtra: extra === 1,
       destination: stops[stops.length - 1]?.stopName ?? null,
       stops,
     }
@@ -193,6 +199,7 @@ export function positionsAt(b: Bundle, nowSec: number): TripPosition[] {
         nextArrivalStop: pos.nextStop?.stopName ?? null,
         destination: t.destination,
         heading: pos.heading,
+        isExtra: t.isExtra,
         lastDepartedTime: pos.lastStop?.departureTime ?? null,
         nextArrivalTime: pos.nextTimeKind === 'arr' ? pos.nextTime ?? null : null,
         nextTime: pos.nextTime ?? null,
@@ -336,11 +343,15 @@ export function routeAhead(
 
   const coords = b.lineGeo.get(t.lineId)
   let path: [number, number][] = []
-  if (coords && pos.lastStop?.positionOnLine != null && pos.nextStop?.positionOnLine != null) {
-    const tNow = pos.lastStop.positionOnLine +
-      (pos.ratio ?? 0) * (pos.nextStop.positionOnLine - pos.lastStop.positionOnLine)
+  if (coords) {
+    // 走行中は現在位置から。**始発前（approaching）は lastStop が無い**ので始発停留所から引く。
+    // ここで始点が決まらないと直線のフォールバックに落ち、経路が線形に沿わなくなる
+    const tNow = pos.lastStop?.positionOnLine != null && pos.nextStop?.positionOnLine != null
+      ? pos.lastStop.positionOnLine +
+        (pos.ratio ?? 0) * (pos.nextStop.positionOnLine - pos.lastStop.positionOnLine)
+      : (remaining[0]?.positionOnLine ?? t.stops[0]?.positionOnLine ?? null)
     const tEnd = last.positionOnLine
-    if (tEnd != null) path = sliceLine(coords, tNow, tEnd)
+    if (tNow != null && tEnd != null) path = sliceLine(coords, tNow, tEnd)
   }
   if (path.length < 2) {
     // 線形が引けない便は停留所を直線で結ぶ（表示が消えるよりはよい）
@@ -371,6 +382,10 @@ export function routeAhead(
 export interface StopDeparture {
   tripNo: string
   lineName: string
+  /** 画面に出す系統名（臨時便は本便と別名） */
+  serviceName: string
+  /** 臨時増便か */
+  isExtra: boolean
   destination: string | null
   /**
    * 発時刻 HH:MM。終点は発が無いので**着時刻をここに入れる**
@@ -398,6 +413,8 @@ export function stopTimetable(b: Bundle, stopCode: string): StopDeparture[] {
       out.push({
         tripNo: t.tripNo,
         lineName: t.lineName,
+        serviceName: t.serviceName,
+        isExtra: t.isExtra,
         destination: t.destination,
         departure: hhmm(time),
         day,
@@ -430,6 +447,8 @@ export interface TripStopTime {
 export interface TripTimetable {
   tripNo: string
   lineName: string
+  serviceName: string
+  isExtra: boolean
   destination: string | null
   stops: TripStopTime[]
 }
@@ -441,6 +460,8 @@ export function tripTimetable(b: Bundle, tripId: number): TripTimetable | null {
   return {
     tripNo: t.tripNo,
     lineName: t.lineName,
+    serviceName: t.serviceName,
+    isExtra: t.isExtra,
     destination: t.destination,
     stops: t.stops.map((s) => {
       const time = s.departureTime ?? s.arrivalTime ?? '00:00:00'

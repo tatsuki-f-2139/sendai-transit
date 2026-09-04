@@ -1,5 +1,5 @@
 'use client'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { MapContainer, TileLayer, Marker, Polyline, useMap, useMapEvents } from 'react-leaflet'
 import { divIcon, latLngBounds } from 'leaflet'
 import 'leaflet/dist/leaflet.css'
@@ -12,7 +12,13 @@ import { routeAhead, hhmm, type RouteAhead, type Bundle } from '@/lib/bundle'
 import { nowSeconds } from '@sendai/core'
 import type { TripPosition } from '@sendai/types'
 
-/** 東北大の各キャンパスと地下鉄の乗り継ぎ点が収まる初期表示 */
+/**
+ * 初期表示。東北大の各キャンパス（片平・川内・青葉山・星陵）とキャンパスバスの全停留所が
+ * 収まる範囲に合わせる。画面幅で必要な倍率が変わるので固定ズームにはしない
+ * （スマホで固定 14 にすると青葉山しか映らなかった）。
+ */
+const HOME_BOUNDS = latLngBounds([38.2440, 140.8250], [38.2760, 140.8780])
+/** 初期表示が決まるまでの暫定の中心・倍率 */
 const CENTER: [number, number] = [38.2560, 140.8600]
 const ZOOM = 14
 
@@ -26,13 +32,15 @@ const CITY_BOUNDS = latLngBounds([38.12, 140.49], [38.46, 141.07])
 const ZOOM_SNAP = 0.25
 
 /** 停留所名のラベルを出すズーム。これ未満は点だけにして地図を潰さない */
-const LABEL_ZOOM = 14
+const LABEL_ZOOM = 13
 
 /** 停留所アイコンを出す地下鉄駅（キャンパスからの乗り継ぎ点） */
 const SUBWAY_STOP_CODES = ['T02', 'T03'] // 青葉山 / 川内
 
 const PURPLE = '#5B2A86'
 const HIGHLIGHT = '#E8590C'
+/** 臨時便の印の色 */
+const EXTRA_COLOR = '#ED6C02'
 
 /** 透過率 10%（＝不透明度 0.9）。下地の地図がうっすら透ける程度に留める */
 const OPACITY = 0.9
@@ -46,13 +54,21 @@ const CAMPUS_WEIGHT = SUBWAY_WEIGHT * 1.5
  */
 function CityZoomLimit() {
   const map = useMap()
+  const fitted = useRef(false)
   useEffect(() => {
     const apply = () => {
       const fit = map.getBoundsZoom(CITY_BOUNDS, false)
       const min = Math.floor(fit / ZOOM_SNAP) * ZOOM_SNAP
       map.setMinZoom(min)
       if (map.getZoom() < min) map.setZoom(min)
+      // 初期表示の当てはめは**コンテナの実サイズが確定してから**1回だけ。
+      // マウント直後は仮のサイズで、そこで合わせると引きすぎた画面になる
+      if (!fitted.current) {
+        fitted.current = true
+        map.fitBounds(HOME_BOUNDS, { padding: [16, 16] })
+      }
     }
+    map.invalidateSize()
     apply()
     map.on('resize', apply)
     return () => { map.off('resize', apply) }
@@ -84,37 +100,49 @@ function markerLabel(trip: TripPosition): string {
   return dest.length <= 2 ? dest : dest.slice(0, 2)
 }
 
-/** 車両アイコンの一辺。丸＋進行方向の三角がこの中に収まる */
-const ICON_D = 38
-/** 進行方向の三角。丸から明確にはみ出す大きさにして、向きが一目で分かるようにする */
-const ARROW_HALF_W = 10
-const ARROW_H = 17
+// 車両アイコンの寸法。
+// 丸は**必ず箱の中心**に置く（回転させるのは三角を含む層なので、中心から外れると丸が公転してしまう）。
+// 三角は箱の上端から描き、丸の中に食い込ませる。丸からはみ出す長さ（= r - 丸の半径）が
+// 見た目の矢印の大きさになるので、そこを大きく取るために箱を広げている。
+/** 車両アイコンの一辺 */
+const ICON_D = 64
+/** 丸の半径 */
+const DOT_R = 15
+/** 進行方向の三角（底辺の半幅・高さ） */
+const ARROW_HALF_W = 20
+const ARROW_H = 32
 /** 段積みの縦シフト量 */
-const STACK_DY = ICON_D
+const STACK_DY = 30
 
 /**
  * 車両アイコン。GPS の現在地表示のように**尖った先端が進行方向**を向く丸＋三角。
  * 行先ラベルは回すと読めないので、向きを示す層だけを heading ぶん回転させ、
  * 文字は水平のまま重ねる。
  */
-function createVehicleIcon(trip: TripPosition, color: string, selected: boolean, stackIndex = 0) {
+function createVehicleIcon(
+  trip: TripPosition, color: string, selected: boolean, scale: number, stackIndex = 0,
+) {
   const heading = trip.heading ?? 0
-  const dy = stackIndex * STACK_DY
+  const d = Math.round(ICON_D * scale)
+  const dotR = Math.round(DOT_R * scale)
+  const arrowW = Math.round(ARROW_HALF_W * scale)
+  const arrowH = Math.round(ARROW_H * scale)
+  const dy = Math.round(STACK_DY * scale) * stackIndex
   const ring = selected ? HIGHLIGHT : '#ffffff'
-  const r = ICON_D / 2
+  const r = d / 2
 
   const pointer = `
-    <svg width="${ICON_D}" height="${ICON_D}" viewBox="0 0 ${ICON_D} ${ICON_D}"
+    <svg width="${d}" height="${d}" viewBox="0 0 ${d} ${d}"
          style="position:absolute;inset:0;transform:rotate(${heading}deg)">
-      <polygon points="${r},0 ${r - ARROW_HALF_W},${ARROW_H} ${r + ARROW_HALF_W},${ARROW_H}"
+      <polygon points="${r},0 ${r - arrowW},${arrowH} ${r + arrowW},${arrowH}"
                fill="${color}" fill-opacity="${OPACITY}"/>
-      <circle cx="${r}" cy="${r + 2}" r="${r - 5}" fill="${color}" fill-opacity="${OPACITY}"
+      <circle cx="${r}" cy="${r}" r="${dotR}" fill="${color}" fill-opacity="${OPACITY}"
               stroke="${ring}" stroke-width="${selected ? 3 : 2}"/>
     </svg>`
 
   const label = `
     <div style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
-                padding-top:4px;color:#fff;font:700 11px/1.1 sans-serif;pointer-events:none">
+                color:#fff;font:700 ${Math.max(9, Math.round(11 * scale))}px/1.1 sans-serif;pointer-events:none">
       ${esc(markerLabel(trip))}
     </div>`
 
@@ -122,11 +150,19 @@ function createVehicleIcon(trip: TripPosition, color: string, selected: boolean,
     ? `<div style="position:absolute;left:${r - 0.5}px;bottom:100%;width:1px;height:${dy}px;background:${color};opacity:.5"></div>`
     : ''
 
+  // 臨時便は本便の経路を走るので、行先だけでは通常運行と見分けが付かない
+  const extra = trip.isExtra
+    ? `<div style="position:absolute;left:50%;top:50%;margin:${dotR - 12}px 0 0 ${dotR - 6}px;
+                   background:${EXTRA_COLOR};color:#fff;
+                   border:1px solid #fff;border-radius:999px;padding:0 3px;
+                   font:700 9px/1.4 sans-serif">臨</div>`
+    : ''
+
   return divIcon({
-    html: `<div style="position:relative;width:${ICON_D}px;height:${ICON_D}px;
-             filter:drop-shadow(0 1px 2px rgba(0,0,0,.3))">${pointer}${label}${connector}</div>`,
+    html: `<div style="position:relative;width:${d}px;height:${d}px;
+             filter:drop-shadow(0 1px 2px rgba(0,0,0,.3))">${pointer}${label}${extra}${connector}</div>`,
     className: '',
-    iconSize: [ICON_D, ICON_D],
+    iconSize: [d, d],
     iconAnchor: [r, r - dy],
   })
 }
@@ -250,6 +286,8 @@ export default function MapClient() {
     return [...baseStops, ...extra]
   }, [baseStops, bundle, aheadByCode])
 
+  // 引いた画面ではアイコンを小さくする（等倍のままだと地図がアイコンで埋まる）
+  const iconScale = zoom >= 15 ? 1 : zoom >= 13.5 ? 0.72 : 0.5
   const showLabels = zoom >= LABEL_ZOOM
   const stacks = stackIndices(activeTrips)
 
@@ -323,6 +361,7 @@ export default function MapClient() {
               trip,
               (trip.lineId != null ? lineColor.get(trip.lineId) : undefined) ?? PURPLE,
               selectedTrip?.tripNo === trip.tripNo,
+              iconScale,
               stacks.get(keyOf(trip)) ?? 0,
             )}
             eventHandlers={{

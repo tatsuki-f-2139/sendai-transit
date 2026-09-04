@@ -78,6 +78,13 @@ interface BuiltTrip {
   lineCode: string
   dayType: string
   tripType: string
+  /**
+   * 便の表示名。臨時便は本便の経路に相乗りするので line_name が本便のものになり、
+   * そのままだと通常運行に見える。時刻表側の系統名＋方向名をここに持つ
+   */
+  serviceName: string
+  /** 臨時増便か。運行期間が限られるので画面で区別する */
+  isExtra: boolean
   originStopCode: string
   destinationStopCode: string
   stops: BuiltStopTime[]
@@ -418,6 +425,8 @@ function main(): void {
           lineCode,
           dayType: route.dayType,
           tripType: def.tripType,
+          serviceName: `${route.name}（${dir.name}）`,
+          isExtra: route.extra === true,
           originStopCode: stopTimes[0].stopCode,
           destinationStopCode: stopTimes[stopTimes.length - 1].stopCode,
           stops: stopTimes,

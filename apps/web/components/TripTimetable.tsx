@@ -46,10 +46,11 @@ export function TripTimetable() {
           <Typography variant="subtitle2" fontWeight={700} sx={{ flex: 1 }}>
             {tt.destination ? `${tt.destination}行` : tt.tripNo}
           </Typography>
+          {tt.isExtra && <Chip label="臨時便" size="small" color="warning" sx={{ height: 18, fontSize: 10 }} />}
           <Button size="small" onClick={() => selectTrip(null)}>閉じる</Button>
         </Box>
         <Typography variant="caption" color="text.secondary">
-          {tt.lineName}
+          {tt.serviceName}
         </Typography>
         <Typography variant="caption" color="text.secondary" sx={{ ml: 1, fontFamily: 'monospace' }}>
           {tt.tripNo}

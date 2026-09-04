@@ -111,6 +111,8 @@ export interface TripPosition {
   destination: string | null
   /** 進行方位（度。0=北、時計回り）。矢印アイコンの向きに使う */
   heading?: number
+  /** 臨時増便か。通常運行と見分けが付くように地図で区別する */
+  isExtra?: boolean
   lastDepartedTime: string | null
   nextArrivalTime: string | null
   /** 次駅の表示時刻。着時刻が無い通過地は発時刻が入る（サーバー側で解決済み） */

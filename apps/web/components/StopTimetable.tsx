@@ -78,7 +78,13 @@ export function StopTimetable() {
                       {r.departure}
                     </TableCell>
                     <TableCell sx={{ lineHeight: 1.3 }}>
-                      {r.destination ?? '—'}
+                      {/* この停留所が終点の便は行先が自分自身になり、同じ名前が並んで読みにくい */}
+                      {r.isTerminal ? '当停留所止まり' : (r.destination ?? '—')}
+                      {/* 臨時便は本便の経路に相乗りするので、行先だけでは通常運行と区別が付かない */}
+                      {r.isExtra && (
+                        <Chip label="臨時" size="small" color="warning"
+                          sx={{ ml: 0.5, height: 16, fontSize: 9 }} />
+                      )}
                       {/* 終点は発時刻が無いので着時刻をこの列に出している。その旨をバッジで示す */}
                       {r.isTerminal && <Chip label="終点" size="small" sx={{ ml: 0.5, height: 16, fontSize: 9 }} />}
                     </TableCell>
