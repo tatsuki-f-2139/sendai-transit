@@ -25,7 +25,8 @@ export function StopTimetable() {
   const { selectedStopCode, selectStop } = useSelection()
 
   const stop = bundle?.stops.find((s) => s.stopCode === selectedStopCode) ?? null
-  // 当停留所止まり（ここで運行が終わる便）は「乗る」用途では不要なので、まとめて隠せるようにする
+  // 「出発のみ表示」= 当停留所止まり（ここで運行が終わる便）を隠す。
+  // ここで終わる便は「乗る」用途では不要なので、まとめて落とせるようにする
   const [hideTerminal, setHideTerminal] = useState(false)
   const all = useMemo(
     () => (bundle && selectedStopCode ? stopTimetable(bundle, selectedStopCode) : []),
@@ -69,7 +70,7 @@ export function StopTimetable() {
             }
             label={
               <Typography variant="caption" color="text.secondary">
-                当停留所止まりを隠す（{terminalCount}便）
+                出発のみ表示
               </Typography>
             }
           />
