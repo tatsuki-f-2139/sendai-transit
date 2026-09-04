@@ -77,37 +77,44 @@ function keyOf(trip: TripPosition): string {
   return `${trip.tripNo}-${trip.serviceDayOffset ?? 0}`
 }
 
-/** 車両アイコンに出す行先。アイコンに収まるよう先頭2文字（八木山動物公園 → 八木） */
+/** 車両アイコンの丸に出す行先。丸に収まるよう先頭2文字（八木山動物公園 → 八木） */
 function markerLabel(trip: TripPosition): string {
   const dest = trip.destination?.trim()
   if (!dest) return trip.tripNo.slice(0, 3)
   return dest.length <= 2 ? dest : dest.slice(0, 2)
 }
 
-const ICON_D = 34
+/** 車両アイコンの一辺。丸＋進行方向の三角がこの中に収まる */
+const ICON_D = 38
+/** 進行方向の三角。丸から明確にはみ出す大きさにして、向きが一目で分かるようにする */
+const ARROW_HALF_W = 10
+const ARROW_H = 17
+/** 段積みの縦シフト量 */
+const STACK_DY = ICON_D
 
 /**
- * 車両アイコン。GPS の現在地表示のように**尖った先端が進行方向**を向く。
+ * 車両アイコン。GPS の現在地表示のように**尖った先端が進行方向**を向く丸＋三角。
  * 行先ラベルは回すと読めないので、向きを示す層だけを heading ぶん回転させ、
  * 文字は水平のまま重ねる。
  */
 function createVehicleIcon(trip: TripPosition, color: string, selected: boolean, stackIndex = 0) {
   const heading = trip.heading ?? 0
-  const dy = stackIndex * ICON_D
+  const dy = stackIndex * STACK_DY
   const ring = selected ? HIGHLIGHT : '#ffffff'
   const r = ICON_D / 2
 
   const pointer = `
     <svg width="${ICON_D}" height="${ICON_D}" viewBox="0 0 ${ICON_D} ${ICON_D}"
          style="position:absolute;inset:0;transform:rotate(${heading}deg)">
-      <polygon points="${r},0 ${r - 7},13 ${r + 7},13" fill="${color}" fill-opacity="${OPACITY}"/>
-      <circle cx="${r}" cy="${r + 2}" r="${r - 4}" fill="${color}" fill-opacity="${OPACITY}"
+      <polygon points="${r},0 ${r - ARROW_HALF_W},${ARROW_H} ${r + ARROW_HALF_W},${ARROW_H}"
+               fill="${color}" fill-opacity="${OPACITY}"/>
+      <circle cx="${r}" cy="${r + 2}" r="${r - 5}" fill="${color}" fill-opacity="${OPACITY}"
               stroke="${ring}" stroke-width="${selected ? 3 : 2}"/>
     </svg>`
 
   const label = `
     <div style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
-                padding-top:3px;color:#fff;font:700 11px/1.1 sans-serif;pointer-events:none">
+                padding-top:4px;color:#fff;font:700 11px/1.1 sans-serif;pointer-events:none">
       ${esc(markerLabel(trip))}
     </div>`
 
@@ -193,8 +200,11 @@ function isCampusLine(lineCode: string | null): boolean {
   return !!lineCode?.startsWith('CB-')
 }
 
-/** 地図に出す停留所（キャンパスバスの全停留所＋乗り継ぎになる地下鉄駅） */
-function visibleStops(b: Bundle | null) {
+/**
+ * 常に地図へ出す停留所。キャンパスバスの全停留所と、乗り継ぎになる地下鉄の青葉山駅・川内駅だけ。
+ * それ以外の地下鉄駅は数が多く地図を埋めるので、**便を選んでハイライトしたときだけ**出す。
+ */
+function alwaysVisibleStops(b: Bundle | null) {
   if (!b) return []
   const campusLineIds = new Set(
     b.lines.filter((l) => isCampusLine(l.lineCode)).map((l) => l.lineId),
@@ -215,7 +225,7 @@ export default function MapClient() {
     () => new Map((bundle?.lines ?? []).map((l) => [l.lineId, l.lineColor ?? PURPLE])),
     [bundle],
   )
-  const stops = useMemo(() => visibleStops(bundle), [bundle])
+  const baseStops = useMemo(() => alwaysVisibleStops(bundle), [bundle])
   const activeTrips = positions.filter((p) => p.lat != null && p.lon != null)
 
   // 選択中の便の「これから走る区間」。位置が動くたびに引き直す
@@ -224,6 +234,21 @@ export default function MapClient() {
     return routeAhead(bundle, selectedTrip.tripId, selectedTrip.serviceDayOffset, nowSeconds())
     // lastUpdated は在線ポーリングのたびに変わる（＝再計算のトリガ）
   }, [bundle, selectedTrip, lastUpdated])
+
+  // 選択中の便がこれから停まる停留所（stop_code → 到着時刻など）
+  const aheadByCode = useMemo(
+    () => new Map((ahead?.stops ?? []).map((s) => [s.stopCode, s])),
+    [ahead],
+  )
+
+  // 常時表示ぶんに、ハイライト中の便が停まる停留所（＝ふだん出さない地下鉄駅）を足す
+  const stops = useMemo(() => {
+    const baseCodes = new Set(baseStops.map((s) => s.stopCode))
+    const extra = (bundle?.stops ?? []).filter(
+      (s) => aheadByCode.has(s.stopCode) && !baseCodes.has(s.stopCode),
+    )
+    return [...baseStops, ...extra]
+  }, [baseStops, bundle, aheadByCode])
 
   const showLabels = zoom >= LABEL_ZOOM
   const stacks = stackIndices(activeTrips)
@@ -272,7 +297,7 @@ export default function MapClient() {
 
         {/* 停留所。選択中の便がこれから停まるところは時刻付きで強調する */}
         {stops.map((s) => {
-          const hit = ahead?.stops.find((x) => x.stopName === s.stopName)
+          const hit = aheadByCode.get(s.stopCode)
           return (
             <Marker
               key={s.stopCode}

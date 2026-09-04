@@ -352,7 +352,8 @@ export function routeAhead(
   return {
     coords: path,
     stops: remaining.map((s) => ({
-      stopCode: String(s.stopId ?? ''),
+      // stopId はバンドル内の停留所 index。地図側で突き合わせられるよう stop_code に直す
+      stopCode: (s.stopId != null ? b.stops[s.stopId]?.stopCode : undefined) ?? '',
       stopName: s.stopName ?? '',
       lat: s.lat ?? 0,
       lon: s.lon ?? 0,
@@ -371,10 +372,13 @@ export interface StopDeparture {
   tripNo: string
   lineName: string
   destination: string | null
-  /** 着時刻 HH:MM（始発は '--:--'） */
-  arrival: string
-  /** 発時刻 HH:MM（終点は '--:--'） */
+  /**
+   * 発時刻 HH:MM。終点は発が無いので**着時刻をここに入れる**
+   * （時刻の列が空になるより、終点であることをバッジで示して時刻を出すほうが読める）
+   */
   departure: string
+  /** 始発日からの日数。翌日にかかる便の表示に使う */
+  day: number
   /** 並べ替え用の絶対分（始発日0時から） */
   absMin: number
   isOrigin: boolean
@@ -383,27 +387,73 @@ export interface StopDeparture {
 
 /** 指定した停留所に停まる全便を時刻順に返す */
 export function stopTimetable(b: Bundle, stopCode: string): StopDeparture[] {
-  const stop = b.stops.find((s) => s.stopCode === stopCode)
-  if (!stop) return []
-  const stopIdx = b.stops.indexOf(stop)
+  const stopIdx = b.stops.findIndex((s) => s.stopCode === stopCode)
+  if (stopIdx < 0) return []
   const out: StopDeparture[] = []
   for (const t of b.trips) {
     for (const s of t.stops) {
       if (s.stopId !== stopIdx) continue
-      const isOrigin = s.stopType === 'origin'
-      const isTerminal = s.stopType === 'terminal'
-      const abs = (s.departureTime ?? s.arrivalTime ?? '00:00:00')
+      const time = s.departureTime ?? s.arrivalTime ?? '00:00:00'
+      const day = s.departureDay ?? s.arrivalDay ?? 0
       out.push({
         tripNo: t.tripNo,
         lineName: t.lineName,
         destination: t.destination,
-        arrival: isOrigin ? '--:--' : hhmm(s.arrivalTime),
-        departure: isTerminal ? '--:--' : hhmm(s.departureTime),
-        absMin: Number(abs.slice(0, 2)) * 60 + Number(abs.slice(3, 5)) + (s.departureDay ?? 0) * 1440,
-        isOrigin,
-        isTerminal,
+        departure: hhmm(time),
+        day,
+        absMin: Number(time.slice(0, 2)) * 60 + Number(time.slice(3, 5)) + day * 1440,
+        isOrigin: s.stopType === 'origin',
+        isTerminal: s.stopType === 'terminal',
       })
     }
   }
   return out.sort((a, b2) => a.absMin - b2.absMin)
+}
+
+// -------------------------
+// 1便の時刻表（地図で選んだ便を、そのまま右パネルに出す）
+// -------------------------
+
+export interface TripStopTime {
+  stopSequence: number
+  stopName: string
+  /** 発時刻 HH:MM。終点は発が無いので着時刻を入れる */
+  departure: string
+  /** 始発日からの日数 */
+  day: number
+  /** 始発日0時からの絶対分。通過済みかの判定に使う */
+  absMin: number
+  isOrigin: boolean
+  isTerminal: boolean
+}
+
+export interface TripTimetable {
+  tripNo: string
+  lineName: string
+  destination: string | null
+  stops: TripStopTime[]
+}
+
+/** 便1本の全停車を返す */
+export function tripTimetable(b: Bundle, tripId: number): TripTimetable | null {
+  const t = b.trips[tripId]
+  if (!t) return null
+  return {
+    tripNo: t.tripNo,
+    lineName: t.lineName,
+    destination: t.destination,
+    stops: t.stops.map((s) => {
+      const time = s.departureTime ?? s.arrivalTime ?? '00:00:00'
+      const day = s.departureDay ?? s.arrivalDay ?? 0
+      return {
+        stopSequence: s.stopSequence,
+        stopName: s.stopName ?? '—',
+        departure: hhmm(time),
+        day,
+        absMin: Number(time.slice(0, 2)) * 60 + Number(time.slice(3, 5)) + day * 1440,
+        isOrigin: s.stopType === 'origin',
+        isTerminal: s.stopType === 'terminal',
+      }
+    }),
+  }
 }

@@ -150,8 +150,12 @@ const CANDIDATE_SEP_M = 200
 
 /** 区間の想定速度がこれを超えたら転記ミスを疑う（km/h） */
 const MAX_BUS_KMH = 70
-/** 同、下回ったら疑う（km/h） */
-const MIN_BUS_KMH = 4
+/**
+ * 同、下回ったら疑う（km/h）。徒歩並みの速さ。
+ * 短い区間は停車時間が効くので下げてある（臨時便の 306m/5分＝3.7km/h は実在の値）。
+ * 列が1行ずれた場合は 1km/h 未満になるのでこの値でも捕まる。
+ */
+const MIN_BUS_KMH = 3
 /** 遅すぎ判定を掛ける最小の区間長（m）。これ未満は停車時間が支配するので見ない */
 const SLOW_CHECK_MIN_M = 300
 
@@ -164,18 +168,21 @@ const SLOW_CHECK_MIN_M = 300
 function projectCandidates(
   coords: [number, number][],
   cum: number[],
-  lat: number,
-  lon: number,
+  points: { lat: number; lon: number }[],
 ): { arc: number; dist: number }[] {
   const perSeg: { arc: number; dist: number }[] = []
-  for (let i = 1; i < coords.length; i++) {
-    const p = coords[i - 1], q = coords[i]
-    const mx = 111320 * Math.cos((p[0] * Math.PI) / 180), my = 110540
-    const bx = (q[1] - p[1]) * mx, by = (q[0] - p[0]) * my
-    const px = (lon - p[1]) * mx, py = (lat - p[0]) * my
-    const len2 = bx * bx + by * by || 1
-    const t = Math.max(0, Math.min(1, (px * bx + py * by) / len2))
-    perSeg.push({ arc: cum[i - 1] + t * Math.sqrt(len2), dist: Math.hypot(px - t * bx, py - t * by) })
+  // 同じ停留所に複数のポール（方向別）がある。どれを使うかは決めず、全部を候補にして
+  // 停車順に矛盾しない組み合わせを DP に選ばせる
+  for (const { lat, lon } of points) {
+    for (let i = 1; i < coords.length; i++) {
+      const p = coords[i - 1], q = coords[i]
+      const mx = 111320 * Math.cos((p[0] * Math.PI) / 180), my = 110540
+      const bx = (q[1] - p[1]) * mx, by = (q[0] - p[0]) * my
+      const px = (lon - p[1]) * mx, py = (lat - p[0]) * my
+      const len2 = bx * bx + by * by || 1
+      const t = Math.max(0, Math.min(1, (px * bx + py * by) / len2))
+      perSeg.push({ arc: cum[i - 1] + t * Math.sqrt(len2), dist: Math.hypot(px - t * bx, py - t * by) })
+    }
   }
   // 近い順に採り、既に採った候補から CANDIDATE_SEP_M 以内のものは同じ通過とみなして捨てる
   const sorted = [...perSeg].filter((s) => s.dist <= MAX_SNAP_DIST_M).sort((a, b) => a.dist - b.dist)
@@ -200,12 +207,12 @@ interface WalkResult {
  */
 function walkStops(
   coords: [number, number][],
-  order: { name: string; lat: number; lon: number }[],
+  order: { name: string; points: { lat: number; lon: number }[] }[],
 ): WalkResult {
   const { cum, total } = cumulative(coords)
   if (total <= 0) return { ok: null, reason: '線形の長さが0' }
 
-  const cands = order.map((s) => projectCandidates(coords, cum, s.lat, s.lon))
+  const cands = order.map((s) => projectCandidates(coords, cum, s.points))
   const empty = cands.findIndex((c) => c.length === 0)
   if (empty >= 0) {
     return { ok: null, reason: `${order[empty].name}: 経路から ${MAX_SNAP_DIST_M}m 以内に射影先なし` }
@@ -259,16 +266,24 @@ function main(): void {
   // ---- 1. KML から経路と停留所座標を読む ----
   const folders = KML_SOURCES.flatMap((s) => parseKml(s.file).map((f) => ({ ...f, file: s.file })))
 
-  // 停留所の代表座標は「行き先 Destinations」フォルダ。無い名前は「バス停」フォルダで補う
-  const stopPos = new Map<string, { lat: number; lon: number }>()
-  for (const pass of ['行き先', 'バス停']) {
+  // 停留所の座標。**「バス停 Bus Stops」が実際のポール位置**で、
+  // 「行き先 Destinations」は地図に置かれたラベル点で最大 88m ずれる（星陵キャンパス）。
+  // 代表座標はバス停を優先し、行き先は射影の候補として後ろに添えるだけにする。
+  const stopPoints = new Map<string, { lat: number; lon: number }[]>()
+  for (const pass of ['バス停', '行き先']) {
     for (const f of folders) {
       if (!f.name.includes(pass)) continue
       for (const p of f.points) {
-        if (p.name && !stopPos.has(p.name)) stopPos.set(p.name, { lat: p.lat, lon: p.lon })
+        if (!p.name) continue
+        if (!stopPoints.has(p.name)) stopPoints.set(p.name, [])
+        stopPoints.get(p.name)!.push({ lat: p.lat, lon: p.lon })
       }
     }
   }
+  /** 地図に出す代表座標（バス停ポールの1つ目） */
+  const stopPos = new Map(
+    [...stopPoints].map(([name, pts]) => [name, pts[0]]),
+  )
 
   const shapeOf = new Map<string, [number, number][]>()
   for (const def of ROUTE_DEFS) {
@@ -302,9 +317,9 @@ function main(): void {
 
       const order = dir.stops.map((raw) => {
         const name = normalizeStopName(raw)
-        const p = stopPos.get(name)
-        if (!p) throw new Error(`${route.name} ${dir.name}: 停留所 "${name}" の座標が KML にありません`)
-        return { name, ...p }
+        const points = stopPoints.get(name)
+        if (!points?.length) throw new Error(`${route.name} ${dir.name}: 停留所 "${name}" の座標が KML にありません`)
+        return { name, points }
       })
 
       // 既に同じ line を作ってあるなら（臨時便が本便に相乗り）検証だけして飛ばす

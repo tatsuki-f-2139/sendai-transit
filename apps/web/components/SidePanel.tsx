@@ -9,19 +9,25 @@ import useMediaQuery from '@mui/material/useMediaQuery'
 import { useTheme } from '@mui/material/styles'
 import CloseIcon from '@mui/icons-material/Close'
 import ChevronLeftIcon from '@mui/icons-material/ChevronLeft'
-import { TimetableLookup } from '@/components/TimetableLookup'
+import { TripTimetable } from '@/components/TripTimetable'
 import { StopTimetable } from '@/components/StopTimetable'
 import { useSelection } from '@/hooks/useSelection'
 
 const PANEL_WIDTH = 320
 
 /**
- * 右パネルの中身。停留所を選んでいればその着発時刻表、
- * 選んでいなければ便名からの時刻照会を出す。
+ * 右パネルの中身。地図で選んだものをそのまま出す（検索も照会ボタンも持たない）。
+ * 停留所を選べばその停留所の時刻表、便を選べばその便の時刻表。
  */
-function PanelBody({ wide }: { wide: boolean }) {
-  const { selectedStopCode } = useSelection()
-  return selectedStopCode ? <StopTimetable /> : <TimetableLookup wide={wide} />
+function PanelBody() {
+  const { selectedStopCode, selectedTrip } = useSelection()
+  if (selectedStopCode) return <StopTimetable />
+  if (selectedTrip) return <TripTimetable />
+  return (
+    <Typography variant="body2" color="text.secondary" sx={{ p: 2 }}>
+      地図の停留所か車両を選んでください
+    </Typography>
+  )
 }
 
 /**
@@ -74,7 +80,7 @@ export function SidePanel() {
             </IconButton>
           </Box>
           <Box sx={{ flex: 1, minHeight: 0, overflow: 'hidden' }}>
-            <PanelBody wide />
+            <PanelBody />
           </Box>
         </Drawer>
       </>
@@ -100,7 +106,7 @@ export function SidePanel() {
         </IconButton>
       </Box>
       <Box sx={{ flex: 1, minHeight: 0, overflow: 'hidden' }}>
-        <PanelBody wide={false} />
+        <PanelBody />
       </Box>
     </Box>
   )

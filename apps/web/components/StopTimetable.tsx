@@ -56,8 +56,7 @@ export function StopTimetable() {
           <Table size="small" stickyHeader>
             <TableHead>
               <TableRow>
-                <TableCell sx={{ width: 52 }}>着</TableCell>
-                <TableCell sx={{ width: 52 }}>発</TableCell>
+                <TableCell sx={{ width: 62 }}>発</TableCell>
                 <TableCell>行先</TableCell>
                 <TableCell sx={{ width: 66 }}>系統</TableCell>
               </TableRow>
@@ -74,10 +73,13 @@ export function StopTimetable() {
                       opacity: r.absMin < nowMin ? 0.45 : 1,
                     }}
                   >
-                    <TableCell sx={{ fontFamily: 'monospace' }}>{r.arrival}</TableCell>
-                    <TableCell sx={{ fontFamily: 'monospace', fontWeight: isNext ? 700 : 400 }}>{r.departure}</TableCell>
+                    <TableCell sx={{ fontFamily: 'monospace', fontWeight: isNext ? 700 : 400, whiteSpace: 'nowrap' }}>
+                      {r.day > 0 && <Box component="span" sx={{ fontSize: 10, mr: 0.25 }}>翌</Box>}
+                      {r.departure}
+                    </TableCell>
                     <TableCell sx={{ lineHeight: 1.3 }}>
                       {r.destination ?? '—'}
+                      {/* 終点は発時刻が無いので着時刻をこの列に出している。その旨をバッジで示す */}
                       {r.isTerminal && <Chip label="終点" size="small" sx={{ ml: 0.5, height: 16, fontSize: 9 }} />}
                     </TableCell>
                     <TableCell sx={{ fontFamily: 'monospace', fontSize: 11, color: 'text.secondary' }}>
