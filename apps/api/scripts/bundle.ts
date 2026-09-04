@@ -15,6 +15,7 @@ import path from 'node:path'
 import { haversineMeters } from '@sendai/core'
 import { REPO_ROOT as SUBWAY_ROOT, BUILD_DIR as SUBWAY_BUILD } from './subway/sources'
 import { BUILD_DIR as BUS_BUILD } from './campusbus/sources'
+import { BUILD_DIR as CAL_BUILD } from './calendar/sources'
 
 /**
  * 線形の簡約の許容誤差（m）。
@@ -94,6 +95,16 @@ function main(): void {
   const subway = readBuilt(SUBWAY_BUILD, 'subway.json', 'subway')
   const bus = readBuilt(BUS_BUILD, 'campusbus.json', 'campusbus')
 
+  // 運行日カレンダー（祝日・大学の運休期間）。曜日だけでは運行日が決まらないので同梱する
+  const calPath = path.join(CAL_BUILD, 'calendar.json')
+  if (!fs.existsSync(calPath)) {
+    throw new Error(`${calPath} がありません。先に calendar:build を実行してください`)
+  }
+  const calendar = JSON.parse(fs.readFileSync(calPath, 'utf-8')) as {
+    holidays: string[]
+    campus: { closedRanges: [string, string][]; openOnHolidays: string[] }
+  }
+
   // --- 停留所（同じ stop_code は1つに統合。地下鉄とバスで重複は無いが念のため） ---
   const stopIdx = new Map<string, number>()
   const stops: [string, string, number, number][] = []
@@ -167,8 +178,16 @@ function main(): void {
 
   const bundle = {
     generatedAt: new Date().toISOString(),
-    attribution: '路線・停留所: 仙台市オープンデータ (CC BY 4.0) / 東北大学 キャンパスバス運行区間',
+    attribution: '路線・停留所: 仙台市オープンデータ (CC BY 4.0) / 東北大学 キャンパスバス運行区間 / 国民の祝日: 内閣府',
     stops, lines, ls, trips,
+    // campus は判定に要る2つだけ載せる（原本の注記は配信サイズの無駄）
+    calendar: {
+      holidays: calendar.holidays,
+      campus: {
+        closedRanges: calendar.campus.closedRanges,
+        openOnHolidays: calendar.campus.openOnHolidays,
+      },
+    },
   }
 
   fs.mkdirSync(OUT_DIR, { recursive: true })
@@ -179,6 +198,7 @@ function main(): void {
   const stopTimes = trips.reduce((a, t) => a + t[5].length, 0)
   console.log(`停留所 ${stops.length} / 路線 ${lines.length} / 便 ${trips.length} / 停車 ${stopTimes}`)
   console.log(`線形   ${rawPts}点 → ${keptPts}点（${SIMPLIFY_TOLERANCE_M}m 簡約）`)
+  console.log(`祝日   ${calendar.holidays.length}件（運休期間 ${calendar.campus.closedRanges.length} / 特例運行 ${calendar.campus.openOnHolidays.length}）`)
   console.log(`出力   ${out}  ${(json.length / 1024).toFixed(0)}KB`)
 }
 

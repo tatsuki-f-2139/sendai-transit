@@ -15,7 +15,9 @@
     "campusbus:build": "tsx scripts/campusbus/build.ts",
     "campusbus:verify": "tsx scripts/campusbus/verify.ts",
     "campusbus:load": "tsx scripts/campusbus/load.ts",
-    "bundle": "tsx scripts/bundle.ts"
+    "bundle": "tsx scripts/bundle.ts",
+    "calendar:fetch": "tsx scripts/calendar/fetch.ts",
+    "calendar:build": "tsx scripts/calendar/build.ts"
   },
   "dependencies": {
     "@hono/node-server": "^1.13.7",

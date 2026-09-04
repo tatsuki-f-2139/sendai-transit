@@ -8,8 +8,9 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import type { TimetableStop } from '@sendai/types'
-import { calcPositions, projectOntoLine, runsOn } from '@sendai/core'
+import { calcPositions, projectOntoLine, runsOn, createCalendar } from '@sendai/core'
 import { BUILD_DIR } from './sources'
+import { BUILD_DIR as CAL_BUILD } from '../calendar/sources'
 
 /** 在線位置が線形から離れてよい上限。停留所自体の乖離（最大90m）より少し緩く見る */
 const MAX_OFF_LINE_M = 120
@@ -22,6 +23,7 @@ interface Built {
     tripNo: string
     lineCode: string
     dayType: string
+    tripType: string
     stops: { stopCode: string; stopSequence: number; time: string; day: number; stopType: string }[]
   }[]
 }
@@ -34,7 +36,15 @@ function toSec(hhmm: string): number {
   return h * 3600 + m * 60
 }
 
+/** 運行日カレンダー（祝日・大学の運休期間）。無ければ曜日だけの判定になる */
+function loadCalendar() {
+  const p = path.join(CAL_BUILD, 'calendar.json')
+  if (!fs.existsSync(p)) throw new Error(`${p} がありません。先に calendar:build を実行してください`)
+  return createCalendar(JSON.parse(fs.readFileSync(p, 'utf-8')))
+}
+
 function main(): void {
+  const calendar = loadCalendar()
   const jsonPath = path.join(BUILD_DIR, 'campusbus.json')
   if (!fs.existsSync(jsonPath)) {
     throw new Error(`${jsonPath} がありません。先に campusbus:build を実行してください`)
@@ -56,6 +66,7 @@ function main(): void {
     return {
       tripNo: t.tripNo,
       dayType: t.dayType,
+      tripType: t.tripType,
       lineCode: t.lineCode,
       stops: t.stops.map((st): TimetableStop => {
         const s = stopByCode.get(st.stopCode)
@@ -91,7 +102,7 @@ function main(): void {
     for (const t of trips) {
       for (const pos of calcPositions(t.stops, nowSec, lineGeo)) {
         if (pos.lat == null || pos.lon == null) continue
-        if (!runsOn(t.dayType, pos.serviceDayOffset)) continue
+        if (!runsOn({ dayType: t.dayType, tripType: t.tripType }, pos.serviceDayOffset, calendar)) continue
         if (pos.status !== 'running' && pos.status !== 'approaching') continue
         running++
         const route = t.tripNo.split('-')[0]

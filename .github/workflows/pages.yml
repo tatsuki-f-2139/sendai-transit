@@ -47,6 +47,7 @@ jobs:
 
       - name: 出典から配信バンドルを作る
         run: |
+          pnpm --filter @sendai/api calendar:build
           pnpm --filter @sendai/api subway:build
           pnpm --filter @sendai/api campusbus:build
           pnpm --filter @sendai/api bundle

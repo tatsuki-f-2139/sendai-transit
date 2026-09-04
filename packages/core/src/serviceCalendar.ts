@@ -1,18 +1,51 @@
-// apps/api/src/services/serviceCalendar.ts — 運行日区分（平日／土曜／日曜・祝日）の判定
+// packages/core/src/serviceCalendar.ts — 運行日の判定（平日／土休、キャンパスバスの運休日）
 //
-// 地下鉄もキャンパスバスも「平日ダイヤ／土曜ダイヤ／休日ダイヤ」で時刻表が分かれる。
-// trips.day_type がその区分で、在線計算は**便の始発日**の区分と突き合わせて絞る。
-// 「今日の区分」で一律に絞ると、日をまたいで走る終電が始発日の区分を失って消える。
+// 地下鉄とキャンパスバスで運行日の決まり方が違う。
 //
-// 祝日・大学の休業期間はここでは扱わない（曜日のみ）。
-// 祝日カレンダー・学年暦の例外は service_exceptions テーブルで上書きする（次フェーズ）。
+//   地下鉄       … 毎日運行。ダイヤが「平日」と「土曜・休日」に分かれる。祝日は土休ダイヤ
+//   キャンパスバス … 平日のみ運行。土日祝と、夏季・年末年始の指定期間は運休。
+//                   ただし全学授業日にあたる祝日（4/29・10/12）は運行する
+//
+// 判定は必ず**その走行インスタンスの始発日**で行う。「今日」で一律に絞ると、
+// 日をまたいで走る終電が始発日の区分を失って消える。
 
-/**
- * trips.day_type の値。
- * `weekend` は「土曜・休日ダイヤ」。仙台市地下鉄の出典が土曜と休日を1つのダイヤで出しているため、
- * saturday / holiday の両方に一致する区分として用意している。
- */
+/** trips.day_type の値。`weekend` は「土曜・休日ダイヤ」（出典が土曜と休日を1つのダイヤで出すため） */
 export type DayType = 'daily' | 'weekday' | 'saturday' | 'holiday' | 'weekend'
+
+/** 地下鉄のダイヤ区分 */
+export type SubwayDayType = 'weekday' | 'saturday' | 'holiday'
+
+/** 運行日カレンダー。祝日と、キャンパスバスの運休・特例のルールを持つ */
+export interface ServiceCalendar {
+  /** 国民の祝日 YYYY-MM-DD */
+  holidays: ReadonlySet<string>
+  campus: {
+    /** 運休期間。[開始, 終了] を MM-DD で。年をまたぐ範囲（12-29〜01-03）も表せる */
+    closedRanges: readonly (readonly [string, string])[]
+    /** 祝日でも運行する日（MM-DD）。全学授業日にあたる祝日 */
+    openOnHolidays: readonly string[]
+  }
+}
+
+/** カレンダーが無いときの既定。曜日だけで判定する（祝日は考慮されない） */
+export const EMPTY_CALENDAR: ServiceCalendar = {
+  holidays: new Set<string>(),
+  campus: { closedRanges: [], openOnHolidays: [] },
+}
+
+/** JSON から ServiceCalendar を作る */
+export function createCalendar(data: {
+  holidays?: string[]
+  campus?: { closedRanges?: [string, string][]; openOnHolidays?: string[] }
+}): ServiceCalendar {
+  return {
+    holidays: new Set(data.holidays ?? []),
+    campus: {
+      closedRanges: data.campus?.closedRanges ?? [],
+      openOnHolidays: data.campus?.openOnHolidays ?? [],
+    },
+  }
+}
 
 /** JST の YYYY-MM-DD を offset 日前にずらして返す */
 export function jstDateWithOffset(offset: number): string {
@@ -22,23 +55,62 @@ export function jstDateWithOffset(offset: number): string {
   }).format(new Date(ms))
 }
 
-/** YYYY-MM-DD の曜日から区分を返す。日曜は holiday 扱い */
-export function dayTypeOf(ymd: string): Exclude<DayType, 'daily'> {
-  const dow = new Date(`${ymd}T00:00:00Z`).getUTCDay() // 0=日
+/** YYYY-MM-DD の曜日（0=日） */
+function dayOfWeek(ymd: string): number {
+  return new Date(`${ymd}T00:00:00Z`).getUTCDay()
+}
+
+/** MM-DD が [from, to] の範囲に入るか。年をまたぐ範囲（12-29〜01-03）に対応する */
+function inRange(md: string, from: string, to: string): boolean {
+  return from <= to ? md >= from && md <= to : md >= from || md <= to
+}
+
+/**
+ * 地下鉄のダイヤ区分。祝日は休日ダイヤ。
+ * 祝日データが無い場合は曜日だけで決まる（日曜のみ holiday）。
+ */
+export function subwayDayType(ymd: string, cal: ServiceCalendar = EMPTY_CALENDAR): SubwayDayType {
+  if (cal.holidays.has(ymd)) return 'holiday'
+  const dow = dayOfWeek(ymd)
   if (dow === 0) return 'holiday'
   if (dow === 6) return 'saturday'
   return 'weekday'
 }
 
-/** 始発日オフセット（0=今日始発）に対応する区分 */
-export function dayTypeForOffset(offset: number): Exclude<DayType, 'daily'> {
-  return dayTypeOf(jstDateWithOffset(offset))
+/** キャンパスバスがその日に運行するか */
+export function campusRuns(ymd: string, cal: ServiceCalendar = EMPTY_CALENDAR): boolean {
+  const dow = dayOfWeek(ymd)
+  if (dow === 0 || dow === 6) return false // 土日は運休
+  const md = ymd.slice(5) // MM-DD
+  // 夏季・年末年始の運休期間
+  if (cal.campus.closedRanges.some(([from, to]) => inRange(md, from, to))) return false
+  // 祝日は運休。ただし全学授業日にあたる祝日は運行する
+  if (cal.holidays.has(ymd) && !cal.campus.openOnHolidays.includes(md)) return false
+  return true
 }
 
-/** 便の day_type が、その始発日に走るものか */
-export function runsOn(dayType: string | null, offset: number): boolean {
-  if (!dayType || dayType === 'daily') return true
-  const actual = dayTypeForOffset(offset)
-  if (dayType === 'weekend') return actual === 'saturday' || actual === 'holiday'
-  return dayType === actual
+/** 便が「キャンパスバスの運行日カレンダー」で動くか（地下鉄は別カレンダー） */
+export function isCampusTrip(tripType: string | null | undefined): boolean {
+  return tripType === 'campus_bus' || tripType === 'shuttle'
+}
+
+/**
+ * その便が、始発日オフセット offset の日に走るか。
+ * @param trip day_type と trip_type（どちらのカレンダーで動くかの判別に使う）
+ * @param offset 始発日オフセット（0=今日始発）
+ */
+export function runsOn(
+  trip: { dayType: string | null; tripType?: string | null },
+  offset: number,
+  cal: ServiceCalendar = EMPTY_CALENDAR,
+): boolean {
+  if (!trip.dayType || trip.dayType === 'daily') return true
+  const ymd = jstDateWithOffset(offset)
+
+  // キャンパスバスは曜日ではなく大学の運行日で決まる（祝日でも授業日なら走る）
+  if (isCampusTrip(trip.tripType)) return campusRuns(ymd, cal)
+
+  const actual = subwayDayType(ymd, cal)
+  if (trip.dayType === 'weekend') return actual === 'saturday' || actual === 'holiday'
+  return trip.dayType === actual
 }

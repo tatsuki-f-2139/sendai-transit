@@ -90,6 +90,38 @@ pnpm --filter @sendai/api subway:fetch    # 出典から原本を取り直す（
 
 ---
 
+## 2.5 運行日カレンダー（祝日・大学の運休日）— **取り込み済み**
+
+曜日だけでは運行日が決まらない。地下鉄は祝日が休日ダイヤになり、
+キャンパスバスは祝日が運休（ただし全学授業日にあたる祝日は運行）。
+
+| データ | ファイル | 出典 |
+|--------|----------|------|
+| 国民の祝日 | `data/calendar/raw/syukujitsu.csv` | [内閣府「国民の祝日について」](https://www8.cao.go.jp/chosei/shukujitsu/gaiyou.html) の [CSV](https://www8.cao.go.jp/chosei/shukujitsu/syukujitsu.csv)（Shift_JIS） |
+| 大学の運行日ルール | `data/calendar/raw/campus_calendar.json` | 公式時刻表・運行案内の記載（手入力） |
+
+### キャンパスバスの運行日
+
+- 土曜・日曜・**祝日**は運休
+- 夏季 **8/10〜8/14** は運休
+- 年末年始 **12/29〜1/3** は運休
+- **4/29・10/12 は祝日だが全学授業日のため運行**
+
+> **10/12（スポーツの日）は「10月第2月曜」なので年によって日付が動く。**
+> ルールは月日（MM-DD）で持っているので、学年暦が変わったら
+> `campus_calendar.json` の `openOnHolidays` を見直すこと。
+> `calendar:build` が「その日が実際に祝日か」を年ごとに表示するので確認に使える。
+
+### 注意
+
+内閣府の CSV は**数年先までしか載っていない**（現在の最終年は 2027）。
+窓が足りなくなると `calendar:build` が警告を出すので、`calendar:fetch` で取り直す。
+
+```bash
+pnpm --filter @sendai/api calendar:fetch   # 出典から取り直す
+pnpm --filter @sendai/api calendar:build   # → data/calendar/build/calendar.json
+```
+
 ## 3. 東北大学のキャンパス境界・建物（候補・未取込）
 
 キャンパスの範囲と建物を地図に描くためのデータ。**調査済み・未実装。**

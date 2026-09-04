@@ -4,7 +4,7 @@
 // **バンドル1ファイルを読んでブラウザで calcPositions を回す**だけで地図が成立する。
 // 計算は @sendai/core（API と同じコード）を使うので、サーバ版と結果が一致する。
 import type { Line, TimetableStop, TripPosition, TripType } from '@sendai/types'
-import { calcPositions, nowSeconds, runsOn, sliceLine } from '@sendai/core'
+import { calcPositions, nowSeconds, runsOn, sliceLine, createCalendar, type ServiceCalendar } from '@sendai/core'
 
 // -------------------------
 // バンドルの生表現（apps/api/scripts/bundle.ts と 1:1）
@@ -28,6 +28,11 @@ interface RawBundle {
   lines: RawLine[]
   ls: RawLineStop[]
   trips: RawTrip[]
+  /** 運行日カレンダー（祝日・大学の運休期間）。曜日だけでは運行日が決まらない */
+  calendar?: {
+    holidays?: string[]
+    campus?: { closedRanges?: [string, string][]; openOnHolidays?: string[] }
+  }
 }
 
 const STOP_TYPES = ['stop', 'origin', 'terminal', 'pass'] as const
@@ -68,6 +73,8 @@ export interface BundleTrip {
 export interface Bundle {
   generatedAt: string
   attribution: string
+  /** 運行日カレンダー。祝日・大学の運休期間の判定に使う */
+  calendar: ServiceCalendar
   lines: BundleLine[]
   stops: BundleStop[]
   /** line_id → 線形座標。calcPositions に渡す */
@@ -149,7 +156,12 @@ function decode(raw: RawBundle): Bundle {
     lineIds: (membershipsOf.get(si) ?? []).map((m) => m.lineId),
   }))
 
-  return { generatedAt: raw.generatedAt, attribution: raw.attribution, lines, stops, lineGeo, trips }
+  return {
+    generatedAt: raw.generatedAt,
+    attribution: raw.attribution,
+    calendar: createCalendar(raw.calendar ?? {}),
+    lines, stops, lineGeo, trips,
+  }
 }
 
 // -------------------------
@@ -182,8 +194,9 @@ export function positionsAt(b: Bundle, nowSec: number): TripPosition[] {
   for (const t of b.trips) {
     for (const pos of calcPositions(t.stops, nowSec, b.lineGeo)) {
       if (pos.lat == null || pos.lon == null) continue
-      // 平日／土休ダイヤの振り分けは、その走行インスタンスの始発日で判定する
-      if (!runsOn(t.dayType, pos.serviceDayOffset)) continue
+      // 運行日の判定はその走行インスタンスの始発日で行う。
+      // 地下鉄は平日／土休、キャンパスバスは大学の運行日（祝日・夏季・年末年始で運休）
+      if (!runsOn(t, pos.serviceDayOffset, b.calendar)) continue
       out.push({
         tripId: t.tripId,
         tripNo: t.tripNo,
@@ -409,7 +422,7 @@ export function stopTimetable(b: Bundle, stopCode: string): StopDeparture[] {
   if (stopIdx < 0) return []
   const out: StopDeparture[] = []
   for (const t of b.trips) {
-    if (!runsOn(t.dayType, 0)) continue
+    if (!runsOn(t, 0, b.calendar)) continue
     for (const s of t.stops) {
       if (s.stopId !== stopIdx) continue
       const time = s.departureTime ?? s.arrivalTime ?? '00:00:00'
