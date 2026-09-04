@@ -34,8 +34,8 @@ const SUBWAY_STOP_CODES = ['T02', 'T03'] // 青葉山 / 川内
 const PURPLE = '#5B2A86'
 const HIGHLIGHT = '#E8590C'
 
-/** 線と塗りの不透明度。下地の地図がうっすら透ける程度にする */
-const FILL_OPACITY = 0.9
+/** 透過率 10%（＝不透明度 0.9）。下地の地図がうっすら透ける程度に留める */
+const OPACITY = 0.9
 /** 地下鉄の線の太さ。キャンパスバスはこの 1.5 倍で描いて主役にする */
 const SUBWAY_WEIGHT = 3
 const CAMPUS_WEIGHT = SUBWAY_WEIGHT * 1.5
@@ -100,8 +100,8 @@ function createVehicleIcon(trip: TripPosition, color: string, selected: boolean,
   const pointer = `
     <svg width="${ICON_D}" height="${ICON_D}" viewBox="0 0 ${ICON_D} ${ICON_D}"
          style="position:absolute;inset:0;transform:rotate(${heading}deg)">
-      <polygon points="${r},0 ${r - 7},13 ${r + 7},13" fill="${color}" fill-opacity="${FILL_OPACITY}"/>
-      <circle cx="${r}" cy="${r + 2}" r="${r - 4}" fill="${color}" fill-opacity="${FILL_OPACITY}"
+      <polygon points="${r},0 ${r - 7},13 ${r + 7},13" fill="${color}" fill-opacity="${OPACITY}"/>
+      <circle cx="${r}" cy="${r + 2}" r="${r - 4}" fill="${color}" fill-opacity="${OPACITY}"
               stroke="${ring}" stroke-width="${selected ? 3 : 2}"/>
     </svg>`
 
@@ -124,27 +124,47 @@ function createVehicleIcon(trip: TripPosition, color: string, selected: boolean,
   })
 }
 
-/** 停留所アイコン。白地に紫の縁、中に停留所名 */
+/**
+ * 停留所アイコン。停留所名は**ピン方式**（下に尖った尻尾があり、その先端が実際の位置）。
+ * 選択中の便がそこに停まるときは、ピンの上に**吹き出し**を足して到着時刻を出す。
+ *
+ *   [ 16:52 ]  ← ハイライト時だけ
+ *   [ 工学部中央 ]
+ *        ▼
+ *        ● 実際の停留所位置
+ */
 function createStopIcon(name: string, withLabel: boolean, highlighted: boolean, time?: string) {
   const border = highlighted ? HIGHLIGHT : PURPLE
   if (!withLabel) {
     return divIcon({
-      html: `<div style="width:10px;height:10px;border-radius:50%;background:#fff;border:2px solid ${border};opacity:${FILL_OPACITY}"></div>`,
+      html: `<div style="width:10px;height:10px;border-radius:50%;background:#fff;border:2px solid ${border};opacity:${OPACITY}"></div>`,
       className: '', iconSize: [10, 10], iconAnchor: [5, 5],
     })
   }
-  const timeHtml = time
-    ? `<div style="font:700 11px/1.2 monospace;color:${HIGHLIGHT};margin-top:1px">${esc(time)}</div>`
-    : ''
+
+  const box = (text: string, fg: string, bg: string, bd: string, mono: boolean) => `
+    <div style="background:${bg};border:2px solid ${bd};border-radius:8px;
+                padding:1px 7px;white-space:nowrap;color:${fg};
+                font:700 11px/1.4 ${mono ? 'monospace' : 'sans-serif'};
+                box-shadow:0 1px 3px rgba(0,0,0,.25)">${esc(text)}</div>`
+
+  // 吹き出し（時刻）→ 名前のピン → 尻尾 → 実位置の点、を縦に積む
+  const timeBox = time ? `${box(time, '#fff', HIGHLIGHT, HIGHLIGHT, true)}
+    <div style="width:0;height:0;border-left:4px solid transparent;border-right:4px solid transparent;
+                border-top:5px solid ${HIGHLIGHT};margin-bottom:1px"></div>` : ''
+
+  const tail = `
+    <div style="width:0;height:0;border-left:5px solid transparent;border-right:5px solid transparent;
+                border-top:7px solid ${border}"></div>
+    <div style="width:7px;height:7px;border-radius:50%;background:${border};
+                border:2px solid #fff;margin-top:-2px"></div>`
+
   return divIcon({
-    html: `<div style="display:flex;flex-direction:column;align-items:center;transform:translateX(-50%);opacity:${FILL_OPACITY}">
-        <div style="background:#fff;border:2px solid ${border};border-radius:999px;
-                    padding:2px 8px;white-space:nowrap;color:${border};
-                    font:700 11px/1.3 sans-serif;box-shadow:0 1px 3px rgba(0,0,0,.2)">
-          ${esc(name)}
-        </div>${timeHtml}
+    html: `<div style="display:flex;flex-direction:column;align-items:center;
+                       transform:translate(-50%,-100%);opacity:${OPACITY}">
+        ${timeBox}${box(name, border, '#fff', border, false)}${tail}
       </div>`,
-    className: '', iconSize: [0, 0], iconAnchor: [0, 10],
+    className: '', iconSize: [0, 0], iconAnchor: [0, 0],
   })
 }
 
@@ -235,8 +255,9 @@ export default function MapClient() {
             positions={l.coords}
             pathOptions={{
               color: l.lineColor ?? PURPLE,
-              weight: isCampusLine(l.lineCode) ? CAMPUS_WEIGHT : SUBWAY_WEIGHT,
-              opacity: selectedTrip ? 0.25 : FILL_OPACITY,
+              // 便を選んでいる間は細くして主従を付ける。透過率は変えない（10%のまま）
+              weight: (isCampusLine(l.lineCode) ? CAMPUS_WEIGHT : SUBWAY_WEIGHT) * (selectedTrip ? 0.6 : 1),
+              opacity: OPACITY,
             }}
           />
         ))}
@@ -245,7 +266,7 @@ export default function MapClient() {
         {ahead && ahead.coords.length > 1 && (
           <Polyline
             positions={ahead.coords}
-            pathOptions={{ color: HIGHLIGHT, weight: 6, opacity: FILL_OPACITY }}
+            pathOptions={{ color: HIGHLIGHT, weight: 6, opacity: OPACITY }}
           />
         )}
 

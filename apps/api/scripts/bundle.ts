@@ -8,7 +8,7 @@
 // サーバを置かずに**このファイルをブラウザへ配って、ブラウザ側で calcPositions を回せる**。
 // そのため配信サイズが直接ユーザー体験に効く。以下の圧縮をかけている:
 //   - 文字列を index 参照に置き換える（停留所・路線）
-//   - 線形を Douglas-Peucker で簡約する（既定 5m。地図の見た目は変わらない）
+//   - 線形を Douglas-Peucker で簡約する（1m。カーブの形は保つ）
 //   - 時刻は「始発からの経過分」の差分にする（日跨ぎは 1440 を超える値で表現）
 import fs from 'node:fs'
 import path from 'node:path'
@@ -16,8 +16,13 @@ import { haversineMeters } from '@sendai/core'
 import { REPO_ROOT as SUBWAY_ROOT, BUILD_DIR as SUBWAY_BUILD } from './subway/sources'
 import { BUILD_DIR as BUS_BUILD } from './campusbus/sources'
 
-/** 線形の簡約の許容誤差（m）。地図上では判別できない範囲 */
-const SIMPLIFY_TOLERANCE_M = 5
+/**
+ * 線形の簡約の許容誤差（m）。
+ * 出典のポリラインは 2m 間隔などかなり冗長なので間引くが、
+ * **強めに間引くとカーブが角張って「線形をなぞらない」見た目になる**（5m だと東西線が 7,171→85点）。
+ * バンドル全体でも gzip 数十KB に収まるので、曲がりを保てる 1m を採る。
+ */
+const SIMPLIFY_TOLERANCE_M = 1
 
 const OUT_DIR = path.join(SUBWAY_ROOT, 'apps', 'web', 'public', 'data')
 
@@ -109,7 +114,8 @@ function main(): void {
       lineIdx.set(l.lineCode, lines.length)
       lines.push([
         l.lineCode, l.lineName, l.lineColor,
-        simplified.map(([la, lo]) => [+la.toFixed(5), +lo.toFixed(5)] as [number, number]),
+        // 座標は6桁（約0.11m）。5桁だと丸めの誤差が簡約の許容誤差と同じ桁になり、線が角張る
+        simplified.map(([la, lo]) => [+la.toFixed(6), +lo.toFixed(6)] as [number, number]),
       ])
     }
   }
