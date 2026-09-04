@@ -1,0 +1,74 @@
+// apps/api/src/services/livePositions.ts — 在線位置の算出（共有）
+//
+// /api/trips/positions（Next.js マップ用）と /api/public/v1/positions（外部公開用）が
+// この結果を各々のスキーマに map する。重い入力（時刻表 JOIN・線形）は共有キャッシュから
+// 受け取り、位置計算だけ毎リクエスト走らせる。
+import { calcPositions, nowSeconds } from './tripPosition'
+import { getAllLineCoords } from './shapeCache'
+import { getTimetableSnapshot } from './timetableSnapshot'
+import { runsOn } from './serviceCalendar'
+import { db } from '../db/index'
+import type { TripStatus } from '@sendai/types'
+
+/** 算出済みの在線インスタンス（スキーマ非依存の内部表現） */
+export interface LiveInstance {
+  tripId: number
+  serviceDayOffset: number
+  tripNo: string
+  tripType: string | null
+  /** 地図の表示トグル */
+  isActive: boolean
+  /** 現在位置の路線 */
+  lineId: number | null
+  lineName: string | null
+  lat: number
+  lon: number
+  from: string | null
+  to: string | null
+  fromTime: string | null
+  toTime: string | null
+  /** toTime の種別。'arr'=着 / 'pass'=通過 */
+  toKind: 'arr' | 'pass' | null
+  /** 区間内進捗 0.0〜1.0 */
+  ratio: number | null
+  status: TripStatus
+}
+
+/** 全便の現在位置を算出して返す。時刻表 10分 / 線形 1時間 のキャッシュに乗る */
+export async function getLivePositions(): Promise<LiveInstance[]> {
+  const nowSec = nowSeconds()
+  const [snapshot, lineGeoMap] = await Promise.all([
+    getTimetableSnapshot(),
+    getAllLineCoords(db),
+  ])
+
+  const out: LiveInstance[] = []
+  for (const [tripId, trip] of snapshot.trips) {
+    for (const pos of calcPositions(trip.stops, nowSec, lineGeoMap)) {
+      if (pos.lat == null || pos.lon == null) continue
+      // 平日／土曜／休日ダイヤの振り分け。判定は「今日」ではなく便の始発日で行う
+      // （日をまたぐ終電が始発日の区分を失って消えるのを防ぐ）
+      if (!runsOn(trip.dayType, pos.serviceDayOffset)) continue
+      const curLineId = pos.lastStop?.lineId ?? pos.nextStop?.lineId ?? trip.lineId
+      out.push({
+        tripId,
+        serviceDayOffset: pos.serviceDayOffset,
+        tripNo: trip.tripNo,
+        tripType: trip.tripType,
+        isActive: trip.isActive,
+        lineId: curLineId,
+        lineName: curLineId != null ? (snapshot.lineNames.get(curLineId) ?? null) : null,
+        lat: pos.lat,
+        lon: pos.lon,
+        from: pos.lastStop?.stopName ?? null,
+        to: pos.nextStop?.stopName ?? null,
+        fromTime: pos.lastStop?.departureTime ?? null,
+        toTime: pos.nextTime ?? null,
+        toKind: pos.nextTimeKind ?? null,
+        ratio: pos.ratio ?? null,
+        status: pos.status,
+      })
+    }
+  }
+  return out
+}

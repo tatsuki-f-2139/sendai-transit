@@ -1,0 +1,17 @@
+{
+  "compilerOptions": {
+    "target": "ES2023",
+    // api は `node dist/index.js` で起動するため、実行時に require できる
+    // CommonJS + 型定義(.d.ts) を出力する。src/index.ts を直接 main に
+    // していた頃は require が生の .ts を読んで起動時に落ちていた
+    "module": "CommonJS",
+    "moduleResolution": "Node10",
+    "declaration": true,
+    "outDir": "./dist",
+    "rootDir": "./src",
+    "strict": true,
+    "skipLibCheck": true
+  },
+  "include": ["src/**/*"],
+  "exclude": ["node_modules", "dist"]
+}

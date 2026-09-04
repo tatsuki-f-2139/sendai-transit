@@ -1,0 +1,19 @@
+{
+  "compilerOptions": {
+    "target": "ES2023",
+    // 本番は bundler を通さず `node dist/index.js` で起動するため CommonJS で出力する。
+    // ESNext + Bundler だと拡張子なしの import がそのまま残り、Node の ESM 解決が
+    // 拒否して起動時に ERR_MODULE_NOT_FOUND で落ちる（dev は tsx が解決するため気付けない）
+    "module": "CommonJS",
+    "moduleResolution": "Node10",
+    "outDir": "./dist",
+    "rootDir": "./src",
+    "strict": true,
+    "esModuleInterop": true,
+    "skipLibCheck": true,
+    "resolveJsonModule": true,
+    "types": ["node"]
+  },
+  "include": ["src/**/*"],
+  "exclude": ["node_modules", "dist"]
+}
