@@ -7,7 +7,8 @@
     "build": "next build",
     "start": "next start -p 3010",
     "lint": "next lint",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "build:static": "cross-env NEXT_PUBLIC_STATIC=1 next build"
   },
   "dependencies": {
     "@emotion/cache": "^11.14.0",
@@ -16,6 +17,7 @@
     "@mui/icons-material": "^6.4.8",
     "@mui/material": "^6.4.8",
     "@mui/x-data-grid": "^7.28.3",
+    "@sendai/core": "workspace:*",
     "@sendai/types": "workspace:*",
     "leaflet": "^1.9.4",
     "next": "^15.3.2",
@@ -29,6 +31,7 @@
     "@types/react": "^19.1.4",
     "@types/react-dom": "^19.1.2",
     "autoprefixer": "^10.4.21",
+    "cross-env": "^10.1.0",
     "postcss": "^8.5.3",
     "tailwindcss": "^4.1.7",
     "typescript": "^5.8.3"

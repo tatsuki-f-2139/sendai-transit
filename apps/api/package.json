@@ -14,10 +14,12 @@
     "campusbus:fetch": "tsx scripts/campusbus/fetch.ts",
     "campusbus:build": "tsx scripts/campusbus/build.ts",
     "campusbus:verify": "tsx scripts/campusbus/verify.ts",
-    "campusbus:load": "tsx scripts/campusbus/load.ts"
+    "campusbus:load": "tsx scripts/campusbus/load.ts",
+    "bundle": "tsx scripts/bundle.ts"
   },
   "dependencies": {
     "@hono/node-server": "^1.13.7",
+    "@sendai/core": "workspace:*",
     "@sendai/types": "workspace:*",
     "dotenv": "^16.5.0",
     "drizzle-orm": "^0.43.1",

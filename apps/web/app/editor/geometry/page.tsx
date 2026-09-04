@@ -19,7 +19,7 @@ import DownloadIcon from '@mui/icons-material/Download'
 import MapIcon from '@mui/icons-material/Map'
 import MyLocationIcon from '@mui/icons-material/MyLocation'
 import RefreshIcon from '@mui/icons-material/Refresh'
-import { useLines } from '@/hooks/useLines'
+import { useApiLines as useLines } from '@/hooks/useApiLines'
 import type { VertexRef } from './vertexRef'
 import { extractGeometry, flattenGeometry, formatVertexRef, deleteVertex } from './vertexRef'
 

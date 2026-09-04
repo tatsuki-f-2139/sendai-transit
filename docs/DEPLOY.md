@@ -52,16 +52,45 @@ gzip 13KB は画像1枚より軽い。初回に1回読めば、以後の描画�
 
 DB は**取り込みの検証と編集のためにローカルでだけ**使う。公開経路には登場しない。
 
-## 移行に必要な作業
+## 移行 — **実装済み**
 
-| # | 作業 | 規模 |
+| # | 作業 | 状況 |
 |---|------|------|
-| 1 | `calcPositions` / `serviceCalendar` / `geo` を `packages/core` へ移し、API と Web で同じコードを使う | 小 |
-| 2 | `web:data` スクリプトで `apps/web/public/data/bundle.json` を生成（build 出力を圧縮エンコード） | 小 |
-| 3 | Web を「バンドルを読んでクライアントで計算」に切り替え（`useTripPositions` の fetch 先を差し替え） | 小 |
-| 4 | `next.config.ts` を `output: 'export'`（Cloudflare Pages はルート配信なので `basePath` 不要。GitHub Pages に置く場合のみ `/<リポジトリ名>` が要る。`rewrites` は静的書き出しでは効かないので外す） | 小 |
-| 5 | Cloudflare Pages に private リポジトリを接続（ビルドコマンド `pnpm build`、出力 `apps/web/out`）。GitHub Pages に戻す場合は `.github/workflows/pages.yml` | 小 |
-| 6 | `/editor` と書き込み系 API を静的版から外す（ローカル専用にする） | 小 |
+| 1 | `calcPositions` / `serviceCalendar` / `geo` を `packages/core` へ移し、API と Web で同じコードを使う | 完了 |
+| 2 | `pnpm --filter @sendai/api bundle` で `apps/web/public/data/bundle.json` を生成 | 完了 |
+| 3 | Web を「バンドルを読んでブラウザで計算」に切り替え（地図・一覧・時刻照会すべて API 不要） | 完了 |
+| 4 | `next.config.ts` に静的書き出しモード（`NEXT_PUBLIC_STATIC=1` で `output: 'export'`） | 完了 |
+| 5 | ホスティングへの接続（Cloudflare Pages） | **未着手** |
+| 6 | `/editor` は API が要るのでローカル専用。静的版ではヘッダのリンクを出さない | 完了 |
+
+### 手順
+
+```bash
+pnpm --filter @sendai/api subway:build      # 出典 → 中間JSON
+pnpm --filter @sendai/api campusbus:build
+pnpm --filter @sendai/api bundle            # → apps/web/public/data/bundle.json
+pnpm --filter @sendai/web build:static      # → apps/web/out/
+```
+
+`apps/web/out/` をそのまま静的ホスティングに置けば動く（API も DB も不要）。
+
+### 実測（静的版）
+
+| 項目 | 値 |
+|------|-----|
+| `bundle.json` | 215KB（gzip **14KB**） |
+| `out/` 全体 | 1.8MB |
+| 動作確認 | ローカル配信で 20便が在線表示。コンソールエラー無し。地図・在線一覧・時刻照会すべて動作 |
+
+### Cloudflare Pages の設定値
+
+| 項目 | 値 |
+|------|-----|
+| ビルドコマンド | `pnpm --filter @sendai/api subway:build && pnpm --filter @sendai/api campusbus:build && pnpm --filter @sendai/api bundle && pnpm --filter @sendai/web build:static` |
+| 出力ディレクトリ | `apps/web/out` |
+| 環境変数 | `NEXT_PUBLIC_STATIC=1` |
+
+> バンドル生成に DB は不要（`data/*/raw` の原本から作る）ので、CI 上で DB を立てる必要はない。
 
 ## トレードオフ
 

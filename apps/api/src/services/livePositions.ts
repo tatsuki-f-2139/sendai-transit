@@ -3,10 +3,9 @@
 // /api/trips/positions（Next.js マップ用）と /api/public/v1/positions（外部公開用）が
 // この結果を各々のスキーマに map する。重い入力（時刻表 JOIN・線形）は共有キャッシュから
 // 受け取り、位置計算だけ毎リクエスト走らせる。
-import { calcPositions, nowSeconds } from './tripPosition'
+import { calcPositions, nowSeconds, runsOn } from '@sendai/core'
 import { getAllLineCoords } from './shapeCache'
 import { getTimetableSnapshot } from './timetableSnapshot'
-import { runsOn } from './serviceCalendar'
 import { db } from '../db/index'
 import type { TripStatus } from '@sendai/types'
 

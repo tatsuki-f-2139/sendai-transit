@@ -18,6 +18,10 @@ import VehicleIcon from '@mui/icons-material/DirectionsBus'
 // ※ <a> は basePath が自動付与されないので明示的に前置する。
 const BASE_PATH = process.env.NEXT_PUBLIC_BASE_PATH ?? ''
 
+// 静的配信版（NEXT_PUBLIC_STATIC=1）は API が無いので editor を出さない。
+// 地図と時刻照会はバンドルだけで動くが、editor は書き込み API が要る
+const STATIC_BUILD = process.env.NEXT_PUBLIC_STATIC === '1'
+
 export function Topbar() {
   const [time, setTime] = useState('--:--:--')
 
@@ -45,7 +49,7 @@ export function Topbar() {
 
         {/* editor はスマートフォンから使わない方針のため md 未満では出さない
             （ルート自体は有効。保護はリバースプロキシの basic 認証側で行う） */}
-        <Box sx={{ flexGrow: 1, display: { xs: 'none', md: 'flex' }, gap: 1 }}>
+        <Box sx={{ flexGrow: 1, display: STATIC_BUILD ? 'none' : { xs: 'none', md: 'flex' }, gap: 1 }}>
           {[
             { href: '/editor/lines',    label: '路線・停留所' },
             { href: '/editor/geometry', label: '線形' },

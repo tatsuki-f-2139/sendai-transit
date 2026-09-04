@@ -6,7 +6,7 @@ import { db, insertIdOf } from '../db/index'
 import { lines, lineStops, lineShapes, stops, lineConnections } from '../db/schema'
 import { serverError, badRequest, notFound } from '../lib/errors'
 import { getAllLineCoords, invalidateLineCoords } from '../services/shapeCache'
-import { haversineLonLat as haversine } from '../services/geo'
+import { haversineLonLat as haversine } from '@sendai/core'
 
 // -------------------------
 // 線形データのサーバーサイドキャッシュ（1時間 TTL）

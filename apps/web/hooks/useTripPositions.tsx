@@ -1,8 +1,10 @@
 'use client'
-import { createContext, useContext, useEffect, useState, useCallback } from 'react'
+import { createContext, useContext, useEffect, useState, useCallback, useRef } from 'react'
 import type { TripPosition } from '@sendai/types'
+import { loadBundle, positionsNow, type Bundle } from '@/lib/bundle'
 
-const POLL_INTERVAL_MS = 10_000
+/** 位置はブラウザで計算するので、サーバへの問い合わせは無い。滑らかに動かすため 1秒 */
+const TICK_MS = 1000
 
 interface TripPositionsState {
   positions: TripPosition[]
@@ -14,49 +16,43 @@ interface TripPositionsState {
 
 const TripPositionsContext = createContext<TripPositionsState | null>(null)
 
-// ポーリング本体。Provider 内で1インスタンスだけ動かす
-function usePolling(): TripPositionsState {
+// 在線計算本体。Provider 内で1インスタンスだけ動かす
+function useTicker(): TripPositionsState {
   const [positions, setPositions] = useState<TripPosition[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [lastUpdated, setLastUpdated] = useState<Date | null>(null)
+  const bundleRef = useRef<Bundle | null>(null)
 
-  const fetch_ = useCallback(async () => {
+  const tick = useCallback(async () => {
     try {
-      const res = await fetch('/api/trips/positions')
-      if (!res.ok) throw new Error(`HTTP ${res.status}`)
-      const json = await res.json()
-      if (json.ok) {
-        setPositions(json.data)
-        setLastUpdated(new Date())
-        setError(null)
-      } else {
-        // error は {name, message} の統一形式（@sendai/types ApiErrorInfo）
-        setError(json.error?.message ?? 'Unknown error')
-      }
+      if (!bundleRef.current) bundleRef.current = await loadBundle()
+      setPositions(positionsNow(bundleRef.current))
+      setLastUpdated(new Date())
+      setError(null)
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Fetch error')
+      setError(e instanceof Error ? e.message : 'データの読み込みに失敗しました')
     } finally {
       setLoading(false)
     }
   }, [])
 
   useEffect(() => {
-    fetch_()
-    const id = setInterval(fetch_, POLL_INTERVAL_MS)
+    tick()
+    const id = setInterval(tick, TICK_MS)
     return () => clearInterval(id)
-  }, [fetch_])
+  }, [tick])
 
-  return { positions, loading, error, lastUpdated, refresh: fetch_ }
+  return { positions, loading, error, lastUpdated, refresh: tick }
 }
 
 /**
- * 在線ポーリングの共有 Provider。
- * MapClient と SidePanel が個別にポーリングすると同一 API を2重取得するため、
+ * 在線位置の共有 Provider。
+ * MapClient と SidePanel が個別に計算すると同じ処理を2回走らせるため、
  * ページ最上位で1つだけ張り、子は useTripPositions() で共有 state を読む。
  */
 export function TripPositionsProvider({ children }: { children: React.ReactNode }) {
-  const state = usePolling()
+  const state = useTicker()
   return <TripPositionsContext.Provider value={state}>{children}</TripPositionsContext.Provider>
 }
 

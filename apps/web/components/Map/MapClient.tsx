@@ -45,9 +45,9 @@ function CityZoomLimit() {
   return null
 }
 
-/** 走行インスタンスの一意キー */
+/** 走行インスタンスの一意キー。便名は系統-方向-便番号で一意なのでそれを使う */
 function keyOf(trip: TripPosition): string {
-  return `${trip.tripId}-${trip.serviceDayOffset ?? 0}`
+  return `${trip.tripNo}-${trip.serviceDayOffset ?? 0}`
 }
 
 /** HTML 特殊文字のエスケープ */
@@ -175,7 +175,7 @@ function TripMarkers({ trips, lineColor }: { trips: TripPosition[]; lineColor: M
 export default function MapClient() {
   const { positions, loading, error, lastUpdated } = useTripPositions()
   const { lines } = useLines()
-  const { shapes } = useLineShapes(lines.map((l) => l.lineId))
+  const { shapes } = useLineShapes()
   const [showLines, setShowLines] = useState(true)
 
   const lineColor = new Map(lines.map((l) => [l.lineId, l.lineColor ?? '#475569']))

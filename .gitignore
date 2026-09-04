@@ -11,3 +11,7 @@ dist/
 
 # 生成物（data/subway/raw の原本からいつでも再生成できる）
 data/*/build/
+
+# 静的書き出しの成果物（build で再生成できる）
+apps/web/out/
+apps/web/public/data/

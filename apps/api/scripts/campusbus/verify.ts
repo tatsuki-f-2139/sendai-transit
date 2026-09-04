@@ -8,8 +8,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import type { TimetableStop } from '@sendai/types'
-import { calcPositions, projectOntoLine } from '../../src/services/tripPosition'
-import { runsOn } from '../../src/services/serviceCalendar'
+import { calcPositions, projectOntoLine, runsOn } from '@sendai/core'
 import { BUILD_DIR } from './sources'
 
 /** 在線位置が線形から離れてよい上限。停留所自体の乖離（最大90m）より少し緩く見る */

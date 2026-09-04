@@ -29,7 +29,7 @@ import DeleteIcon from '@mui/icons-material/Delete'
 import AddIcon from '@mui/icons-material/Add'
 import CheckCircleIcon from '@mui/icons-material/CheckCircle'
 import MyLocationIcon from '@mui/icons-material/MyLocation'
-import { useLines } from '@/hooks/useLines'
+import { useApiLines as useLines } from '@/hooks/useApiLines'
 
 interface Stop {
   lineStopId: number

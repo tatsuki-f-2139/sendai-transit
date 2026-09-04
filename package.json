@@ -2,7 +2,7 @@
   "name": "sendai-transit",
   "private": true,
   "scripts": {
-    "dev": "pnpm --filter @sendai/types build && pnpm --parallel -r dev",
+    "dev": "pnpm --filter @sendai/types build && pnpm --filter @sendai/core build && pnpm --parallel -r dev",
     "build": "pnpm -r build",
     "lint": "pnpm -r lint",
     "typecheck": "pnpm -r typecheck"

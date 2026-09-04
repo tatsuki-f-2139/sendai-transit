@@ -9,7 +9,7 @@
 // 線上位置の射影は services/tripPosition.projectOntoLine を使う（Stella の snap と同一規則）。
 import fs from 'node:fs'
 import path from 'node:path'
-import { projectOntoLine } from '../../src/services/tripPosition'
+import { projectOntoLine } from '@sendai/core'
 import { resolveTime, type TimeCursor } from '../../src/services/timetableImport'
 import {
   RAW_DIR, BUILD_DIR, LINE_DEFS, TIMETABLE_SOURCES, OPERATOR, SOURCE_ATTRIBUTION,

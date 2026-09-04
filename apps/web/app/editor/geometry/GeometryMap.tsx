@@ -4,7 +4,7 @@ import 'leaflet/dist/leaflet.css'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
 import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline'
-import { useLineShapes } from '@/hooks/useLineShapes'
+import { useApiLineShapes } from '@/hooks/useApiLineShapes'
 import { useEffect, useState } from 'react'
 import type { VertexRef } from './vertexRef'
 import { formatVertexRef } from './vertexRef'
@@ -95,7 +95,7 @@ function ClickProbe({
 }
 
 export default function GeometryMap({ lineId, previewCoords, previewRefs = [], onDeleteVertex }: Props) {
-  const { shapes } = useLineShapes(lineId ? [lineId] : [])
+  const { shapes } = useApiLineShapes(lineId ? [lineId] : [])
   const existingCoords = shapes[0]?.coords ?? []
 
   const [hit, setHit] = useState<ClickHit | null>(null)

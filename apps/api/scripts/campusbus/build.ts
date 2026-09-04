@@ -14,7 +14,7 @@
 // こうすると各方向で position_on_line が停車順に単調になり、在線計算がそのまま使える。
 import fs from 'node:fs'
 import path from 'node:path'
-import { haversineMeters } from '../../src/services/geo'
+import { haversineMeters } from '@sendai/core'
 import { resolveTime, type TimeCursor } from '../../src/services/timetableImport'
 import {
   RAW_DIR, BUILD_DIR, KML_SOURCES, TIMETABLE_FILE, ROUTE_DEFS, STOP_CODES, STOP_ALIAS,
@@ -147,6 +147,13 @@ function cumulative(coords: [number, number][]): { cum: number[]; total: number 
 
 /** 候補どうしが別物とみなされる最小の弧長差。同じ通過を2つに割らないための間隔 */
 const CANDIDATE_SEP_M = 200
+
+/** 区間の想定速度がこれを超えたら転記ミスを疑う（km/h） */
+const MAX_BUS_KMH = 70
+/** 同、下回ったら疑う（km/h） */
+const MIN_BUS_KMH = 4
+/** 遅すぎ判定を掛ける最小の区間長（m）。これ未満は停車時間が支配するので見ない */
+const SLOW_CHECK_MIN_M = 300
 
 /**
  * (lat, lon) の射影候補を、経路上で**離れた極小点ごとに**列挙する。
@@ -401,6 +408,39 @@ function main(): void {
           stops: stopTimes,
         })
       })
+    }
+  }
+
+  // ---- 4b. 区間の想定速度が物理的にありえない便を探す ----
+  //
+  // 手起こしなので、列がずれて印刷された表を読み違える事故が起きる。
+  // 時刻が「戻る」ずれは day>0 で捕まるが、前に進んだままずれる場合は捕まらない。
+  //
+  // 「他の便の所要時間と比べる」方式は使わない。臨時便（直行なので速い）や
+  // 夕方の渋滞（星陵行きは 12分→17分になる）を誤って弾いてしまうため。
+  // 代わりに**経路上の距離と所要時間から速度を出し、バスとしてありえない値だけ**を疑う。
+  // 列が1行ずれると数百mを数十分かけることになるので、遅すぎる側で確実に引っかかる。
+  const minutesOf = (s: BuiltStopTime) => Number(s.time.slice(0, 2)) * 60 + Number(s.time.slice(3, 5)) + s.day * 1440
+  const lineLenM = new Map(lines.map((l) => [l.lineCode, cumulative(l.coords).total]))
+  const posOf = new Map(lineStops.map((ls) => [`${ls.lineCode}|${ls.stopCode}`, ls.positionOnLine]))
+  for (const t of trips) {
+    const total = lineLenM.get(t.lineCode) ?? 0
+    for (let i = 0; i < t.stops.length - 1; i++) {
+      const a = posOf.get(`${t.lineCode}|${t.stops[i].stopCode}`)
+      const b = posOf.get(`${t.lineCode}|${t.stops[i + 1].stopCode}`)
+      if (a == null || b == null || total <= 0) continue
+      const meters = Math.abs(b - a) * total
+      const min = minutesOf(t.stops[i + 1]) - minutesOf(t.stops[i])
+      if (min <= 0) continue // 時刻が進んでいない区間は day 側の検査で捕まる
+      const kmh = (meters / 1000) / (min / 60)
+      // 停車時間が支配する短い区間は遅い側を見ない（数十mを1分でも 3km/h 未満になる）
+      const tooSlow = meters >= SLOW_CHECK_MIN_M && kmh < MIN_BUS_KMH
+      if (kmh > MAX_BUS_KMH || tooSlow) {
+        suspects.push(
+          `${t.tripNo} ${t.stops[i].stopCode}→${t.stops[i + 1].stopCode}: ` +
+          `${meters.toFixed(0)}m を ${min}分（${kmh.toFixed(1)}km/h）  ← バスの速度としてありえない`,
+        )
+      }
     }
   }
 

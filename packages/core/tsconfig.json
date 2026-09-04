@@ -1,0 +1,15 @@
+{
+  "compilerOptions": {
+    "target": "ES2023",
+    // api は node dist/index.js、web は bundler。両方から使えるよう CommonJS + 型定義を出す
+    "module": "CommonJS",
+    "moduleResolution": "Node10",
+    "declaration": true,
+    "outDir": "./dist",
+    "rootDir": "./src",
+    "strict": true,
+    "skipLibCheck": true
+  },
+  "include": ["src/**/*"],
+  "exclude": ["node_modules", "dist"]
+}

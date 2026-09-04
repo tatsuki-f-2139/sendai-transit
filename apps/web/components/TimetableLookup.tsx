@@ -19,34 +19,9 @@ import CloseIcon from '@mui/icons-material/Close'
 import { useTripPositions } from '@/hooks/useTripPositions'
 import { useFocusedTrip } from '@/hooks/useFocusedTrip'
 import type { TripPosition } from '@sendai/types'
+import { loadBundle, searchTrips, lookupStops, type SearchCandidate, type LookupStop } from '@/lib/bundle'
 
 /** /api/timetable/search の候補1件 */
-interface SearchCandidate {
-  tripId: number
-  tripNo: string
-  tripType: string | null
-  lineId: number | null
-  lineName: string | null
-  isActive: boolean
-  stopCount: number
-  fromName: string | null
-  toName: string | null
-  fromTime: string | null
-  toTime: string | null
-}
-
-/** /api/timetable/trips/:id の停車1件 */
-interface LookupStop {
-  id: number
-  stopSequence: number
-  stopName: string | null
-  arrivalTime: string | null
-  arrivalDay: number
-  departureTime: string | null
-  departureDay: number
-  stopType: string | null
-}
-
 /** 日付をまたいだ最初の時刻に付ける印（幅の狭い PC パネルで使う） */
 const CROSS = '㋵'
 
@@ -153,13 +128,11 @@ export function TimetableLookup({ wide }: { wide: boolean }) {
     const seq = ++reqSeq.current
     setSearching(true); setSearchMsg(null)
     try {
-      const r = await fetch(`/api/timetable/search?q=${encodeURIComponent(term)}`)
-      const j = await r.json()
+      const b = await loadBundle()
       if (seq !== reqSeq.current) return // より新しい検索が走っている＝この結果は破棄
-      if (j.ok) {
-        setCands(j.data)
-        setSearchMsg(j.data.length ? null : '該当する便名がありません')
-      } else setSearchMsg(j.error?.message ?? '検索に失敗しました')
+      const found = searchTrips(b, term)
+      setCands(found)
+      setSearchMsg(found.length ? null : '該当する便名がありません')
     } catch (e) {
       if (seq !== reqSeq.current) return
       setSearchMsg(e instanceof Error ? e.message : '検索に失敗しました')
@@ -198,10 +171,8 @@ export function TimetableLookup({ wide }: { wide: boolean }) {
     if (!picked) return
     setLooking(true); setLookupErr(null)
     try {
-      const r = await fetch(`/api/timetable/trips/${picked.tripId}`)
-      const j = await r.json()
-      if (j.ok) setStops(j.data.stops)
-      else setLookupErr(j.error?.message ?? '照会に失敗しました')
+      const b = await loadBundle()
+      setStops(lookupStops(b, picked.tripId))
     } catch (e) {
       setLookupErr(e instanceof Error ? e.message : '照会に失敗しました')
     } finally { setLooking(false) }

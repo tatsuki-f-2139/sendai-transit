@@ -1,26 +1,22 @@
 'use client'
-import { useEffect, useState, useCallback } from 'react'
+import { useEffect, useState } from 'react'
 import type { Line } from '@sendai/types'
+import { loadBundle } from '@/lib/bundle'
 
+/** 路線一覧。静的バンドルから読む（API には問い合わせない） */
 export function useLines() {
   const [lines, setLines] = useState<Line[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
 
-  // 再取得可能にする（路線作成後などにページ全体を reload せず一覧だけ更新する）
-  const refresh = useCallback(() => {
-    setLoading(true)
-    return fetch('/api/lines')
-      .then((r) => r.json())
-      .then((j) => {
-        if (j.ok) setLines(j.data)
-        else setError(j.error?.message ?? 'error')
-      })
-      .catch((e) => setError(e.message))
-      .finally(() => setLoading(false))
+  useEffect(() => {
+    let alive = true
+    loadBundle()
+      .then((b) => { if (alive) setLines(b.lines) })
+      .catch((e) => { if (alive) setError(e instanceof Error ? e.message : '読み込みに失敗しました') })
+      .finally(() => { if (alive) setLoading(false) })
+    return () => { alive = false }
   }, [])
 
-  useEffect(() => { refresh() }, [refresh])
-
-  return { lines, loading, error, refresh }
+  return { lines, loading, error }
 }
