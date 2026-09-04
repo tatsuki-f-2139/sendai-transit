@@ -1,0 +1,19 @@
+services:
+  db:
+    image: mariadb:11
+    container_name: sendai_transit_db
+    restart: unless-stopped
+    environment:
+      MARIADB_ROOT_PASSWORD: rootpassword
+      MARIADB_DATABASE: sendai_transit
+      MARIADB_USER: sendai_admin
+      MARIADB_PASSWORD: sendaipassword
+    ports:
+      # ループバックのみ公開。stella_v2 の 3307 と衝突しないよう 3308 を使う
+      - "127.0.0.1:3308:3306"
+    volumes:
+      - sendai_transit_db_data:/var/lib/mysql
+      - ./schema.sql:/docker-entrypoint-initdb.d/01_schema.sql:ro   # 初回起動時に自動実行
+
+volumes:
+  sendai_transit_db_data:

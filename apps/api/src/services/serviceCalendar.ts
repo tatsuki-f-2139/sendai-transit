@@ -7,8 +7,12 @@
 // 祝日・大学の休業期間はここでは扱わない（曜日のみ）。
 // 祝日カレンダー・学年暦の例外は service_exceptions テーブルで上書きする（次フェーズ）。
 
-/** trips.day_type の値 */
-export type DayType = 'daily' | 'weekday' | 'saturday' | 'holiday'
+/**
+ * trips.day_type の値。
+ * `weekend` は「土曜・休日ダイヤ」。仙台市地下鉄の出典が土曜と休日を1つのダイヤで出しているため、
+ * saturday / holiday の両方に一致する区分として用意している。
+ */
+export type DayType = 'daily' | 'weekday' | 'saturday' | 'holiday' | 'weekend'
 
 /** JST の YYYY-MM-DD を offset 日前にずらして返す */
 export function jstDateWithOffset(offset: number): string {
@@ -34,5 +38,7 @@ export function dayTypeForOffset(offset: number): Exclude<DayType, 'daily'> {
 /** 便の day_type が、その始発日に走るものか */
 export function runsOn(dayType: string | null, offset: number): boolean {
   if (!dayType || dayType === 'daily') return true
-  return dayType === dayTypeForOffset(offset)
+  const actual = dayTypeForOffset(offset)
+  if (dayType === 'weekend') return actual === 'saturday' || actual === 'holiday'
+  return dayType === actual
 }

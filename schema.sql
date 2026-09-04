@@ -69,7 +69,7 @@ CREATE TABLE IF NOT EXISTS `trips` (
   `trip_no`               VARCHAR(50)  NOT NULL      COMMENT '便番号',
   `trip_type`              VARCHAR(50)  DEFAULT NULL  COMMENT '便種別: subway/campus_bus/shuttle/special',
   `day_type`               VARCHAR(16)  NOT NULL DEFAULT 'daily'
-                                        COMMENT '運行日区分: daily/weekday/saturday/holiday。当日区分に一致する便だけ在線計算に載る',
+                                        COMMENT '運行日区分: daily/weekday/saturday/holiday/weekend。始発日の区分に一致する便だけ在線計算に載る',
   `origin_stop_id`      INT          DEFAULT NULL  COMMENT '起点駅 FK → stops',
   `destination_stop_id` INT          DEFAULT NULL  COMMENT '終点駅 FK → stops',
   `is_active`              TINYINT(1)   NOT NULL DEFAULT 1,

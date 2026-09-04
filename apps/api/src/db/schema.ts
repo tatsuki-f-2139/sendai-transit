@@ -80,7 +80,7 @@ export const trips = mysqlTable(
     serviceDate:           varchar('service_date', { length: 10 }),
     tripNo:               varchar('trip_no', { length: 50 }).notNull(),
     tripType:             varchar('trip_type', { length: 50 }),
-    // 運行日区分。daily=毎日 / weekday=平日 / saturday=土曜 / holiday=日曜・祝日
+    // 運行日区分。daily=毎日 / weekday=平日 / saturday=土曜 / holiday=日曜・祝日 / weekend=土曜・休日
     dayType:              varchar('day_type', { length: 16 }).default('daily').notNull(),
     originStopId:       int('origin_stop_id'),
     destinationStopId:  int('destination_stop_id'),

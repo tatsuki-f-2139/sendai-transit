@@ -39,7 +39,13 @@ sendai-transit/
 │   │   │       ├── stopSuggest.ts      # 欠落停留所の検出
 │   │   │       ├── mergeTrips.ts
 │   │   │       └── geo.ts
-│   │   └── scripts/          # GTFS / 時刻表 の取り込み CLI
+│   │   └── scripts/
+│   │       └── subway/       # 仙台市地下鉄 静的オープンデータの取り込み CLI
+│   │           ├── sources.ts  # 出典URLの唯一の定義
+│   │           ├── fetch.ts    # 出典 → data/subway/raw/
+│   │           ├── build.ts    # raw → data/subway/build/（DB不要）
+│   │           ├── verify.ts   # 在線計算まで通るか検算（DB不要）
+│   │           └── load.ts     # seed.sql を DB へ
 │   └── web/                  # Next.js フロントエンド (port 3010)
 │       ├── app/
 │       │   ├── page.tsx      # メイン地図
@@ -48,6 +54,7 @@ sendai-transit/
 │       └── hooks/
 ├── packages/
 │   └── types/                # apps 間共有型定義 (@sendai/types)
+├── data/subway/raw/          # 取り込み元の原本（CC BY 4.0・コミット対象）
 ├── docs/                     # データ出典・仕様メモ
 ├── commit/                   # 開発記録（PLAN.md 等）
 ├── schema.sql                # DB スキーマ（db/schema.ts と 1:1）
@@ -120,7 +127,7 @@ Stella の鉄道貨物語彙は、この app では次のように読み替え�
 
 ### 運行日区分
 
-`trips.day_type` = `daily` / `weekday` / `saturday` / `holiday`。
+`trips.day_type` = `daily` / `weekday` / `saturday` / `holiday` / `weekend`（土曜・休日）。
 判定は `services/serviceCalendar.ts` に一本化する。
 **「今日の区分」ではなく「その走行インスタンスの始発日の区分」で絞る**
 （日をまたぐ終電が始発日の区分を失って消えるため）。

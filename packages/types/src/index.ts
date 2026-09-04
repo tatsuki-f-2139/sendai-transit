@@ -107,6 +107,8 @@ export interface TripPosition {
   serviceDayOffset?: number
   lastDepartedStop: string | null
   nextArrivalStop: string | null
+  /** 行先（終点の停留所名）。地図のマーカー表示に使う */
+  destination: string | null
   lastDepartedTime: string | null
   nextArrivalTime: string | null
   /** 次駅の表示時刻。着時刻が無い通過地は発時刻が入る（サーバー側で解決済み） */
@@ -349,6 +351,8 @@ export interface PublicTrip {
   toTime: string | null
   /** toTime の種別。'arr'=着 / 'pass'=通過。終点は常に 'arr' */
   toKind: 'arr' | 'pass' | null
+  /** 行先（終点の停留所名） */
+  destination: string | null
   status: TripStatus
 }
 

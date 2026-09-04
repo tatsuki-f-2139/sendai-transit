@@ -25,6 +25,8 @@ export interface LiveInstance {
   lon: number
   from: string | null
   to: string | null
+  /** 行先（時刻表の最終停車の停留所名） */
+  destination: string | null
   fromTime: string | null
   toTime: string | null
   /** toTime の種別。'arr'=着 / 'pass'=通過 */
@@ -50,6 +52,8 @@ export async function getLivePositions(): Promise<LiveInstance[]> {
       // （日をまたぐ終電が始発日の区分を失って消えるのを防ぐ）
       if (!runsOn(trip.dayType, pos.serviceDayOffset)) continue
       const curLineId = pos.lastStop?.lineId ?? pos.nextStop?.lineId ?? trip.lineId
+      // 行先は時刻表の最終停車から取る（trips.destination_stop_id を引き直さずに済む）
+      const destination = trip.stops[trip.stops.length - 1]?.stopName ?? null
       out.push({
         tripId,
         serviceDayOffset: pos.serviceDayOffset,
@@ -62,6 +66,7 @@ export async function getLivePositions(): Promise<LiveInstance[]> {
         lon: pos.lon,
         from: pos.lastStop?.stopName ?? null,
         to: pos.nextStop?.stopName ?? null,
+        destination,
         fromTime: pos.lastStop?.departureTime ?? null,
         toTime: pos.nextTime ?? null,
         toKind: pos.nextTimeKind ?? null,

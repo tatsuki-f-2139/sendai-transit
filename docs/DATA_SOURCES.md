@@ -27,27 +27,47 @@
 > 後日 GTFS-RT が見つかった／公開されたら、`TripPosition.delay`（`@sendai/types`）に
 > TripUpdate の遅延を載せる形で上乗せできるよう、型と UI は用意してある。
 
-### 1.2 地下鉄路線・駅（線形と停留所マスタの出典）
+### 1.2 地下鉄路線・駅（線形と停留所マスタの出典）— **取り込み済み**
 
-| データ | 掲載元 | 取得先 |
-|--------|--------|--------|
-| 地下鉄路線 | 仙台市オープンデータ | [案内ページ](https://www.city.sendai.jp/joho-kikaku/shise/security/kokai/opendata_chikatetsurosen.html) → [せんだいくらしのマップ](https://www2.wagmap.jp/sendaicity/OpenDataDetail?lid=926&mids=235) |
-| 地下鉄駅 | 仙台市オープンデータ | [案内ページ](https://www.city.sendai.jp/joho-kikaku/shise/security/kokai/opendata_chikatetsueki.html) → [せんだいくらしのマップ](https://www2.wagmap.jp/sendaicity/OpenDataDetail?lid=925&mids=235) |
-| 地下鉄駅出口 | 仙台市オープンデータ | [案内ページ](https://www.city.sendai.jp/joho-kikaku/shise/security/kokai/opendata_chikatetsuekideguchi.html) |
+| データ | ファイル | 取得先 |
+|--------|----------|--------|
+| 地下鉄路線（線形） | `data/subway/raw/opendata_926.kml` | `https://www2.wagmap.jp/sendaicity/sendaicity/opendatafile/map_235/KML/opendata_926.kml` |
+| 地下鉄駅（経緯度） | `data/subway/raw/opendata_925.csv` | `https://www2.wagmap.jp/sendaicity/sendaicity/opendatafile/map_235/CSV/opendata_925.csv` |
 
-ライセンス: クリエイティブ・コモンズ表示 4.0 国際（CC BY 4.0）。
+案内ページ: [地下鉄路線](https://www.city.sendai.jp/joho-kikaku/shise/security/kokai/opendata_chikatetsurosen.html) /
+[地下鉄駅](https://www.city.sendai.jp/joho-kikaku/shise/security/kokai/opendata_chikatetsueki.html) /
+[地下鉄駅出口](https://www.city.sendai.jp/joho-kikaku/shise/security/kokai/opendata_chikatetsuekideguchi.html)（未使用）
+（ダウンロードは「せんだいくらしのマップ」の OpenDataDetail 経由。上の直リンクは同ページが持つ `data-downloadpath`）
+
+ライセンス: クリエイティブ・コモンズ表示 4.0 国際（CC BY 4.0）／仙台市。原本の最終更新は 2025-04-23。
+
+**注意**: KML の東西線は LineString 2本（八木山動物公園→中間点 / 荒井→中間点）に割れている。
+`scripts/subway/build.ts` が端点で連結して1本にする。連結しないと在線が途中で直線ワープする。
 
 線形は OpenStreetMap から取る手もある（Stella と同じ Overpass 経由）。
 その場合の表示義務は ODbL（`© OpenStreetMap contributors`）。地図の attribution に既に入れてある。
 
-### 1.3 地下鉄時刻表
+### 1.3 地下鉄時刻表 — **取り込み済み**
 
-仙台市オープンデータに CSV で掲載（南北線・東西線 × 平日/休日 × 上り/下り）。
+仙台市オープンデータに CSV で掲載（南北線・東西線 × 平日/土休 × 上り/下り の 8ファイル）。
 掲載ページ: [オープンデータの例](https://www.city.sendai.jp/joho-kikaku/shise/security/kokai/opendata_example.html)
+取得先: `https://www.city.sendai.jp/joho-kikaku/shise/security/kokai/documents/{namboku|tozai}_{w|h}_{south|north|east|west}_20230701.csv`
+（原本は `data/subway/raw/` に `_20230701` を外した名前で置いてある。文字コードは Shift_JIS）
 
-- **基準日が古い可能性がある**（確認時点の掲載は令和5年7月1日基準）。
-  取り込み時は必ず [仙台市交通局の時刻表](https://www.kotsu.city.sendai.jp/subway/station/) と突き合わせること。
-- `timetable_revisions` に改正コードと基準日を必ず入れる。
+- 形式は `行先,始発,<停留所名×N>` のヘッダ＋1行1便。全便が全線通し運転で空欄なし
+- 土曜と休日は**同一のダイヤ**で提供される → `trips.day_type = 'weekend'` として扱う
+- **基準日は令和5年7月1日で、現行ダイヤより古い可能性がある。**
+  取り込み内容は [仙台市交通局の時刻表](https://www.kotsu.city.sendai.jp/subway/station/) と突き合わせること
+- `timetable_revisions.revision_code = 'sendai_subway_20230701'` に紐づけてある
+
+### 1.4 取り込み手順
+
+```bash
+pnpm --filter @sendai/api subway:build    # 原本 → data/subway/build/（DB 不要）
+pnpm --filter @sendai/api subway:verify   # 在線計算まで通るか検算（DB 不要）
+pnpm --filter @sendai/api subway:load     # seed.sql を DB へ（冪等）
+pnpm --filter @sendai/api subway:fetch    # 出典から原本を取り直す（改正時のみ）
+```
 
 ---
 

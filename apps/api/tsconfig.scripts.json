@@ -1,0 +1,10 @@
+{
+  // 取り込み CLI（scripts/）の型検査だけを行う設定。
+  // 本体の tsconfig.json は rootDir=src で dist を作るため scripts を含められない。
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "rootDir": "."
+  },
+  "include": ["src/**/*", "scripts/**/*"]
+}

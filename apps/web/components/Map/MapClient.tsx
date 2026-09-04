@@ -20,15 +20,25 @@ function keyOf(trip: TripPosition): string {
   return `${trip.tripId}-${trip.serviceDayOffset ?? 0}`
 }
 
-/** 便名を色丸内の HTML にする。HTML 特殊文字はエスケープする */
-function tripNoHtml(no: string): string {
-  return no.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+/** HTML 特殊文字のエスケープ */
+function esc(s: string): string {
+  return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+}
+
+/**
+ * マーカーの丸に出す文字。地下鉄の便名（NWS001）は利用者に意味が無いので行先を出す。
+ * 丸に収まるよう先頭2文字に切る（八木山動物公園 → 八木）。行先が無い便は便名で代用する。
+ */
+function markerLabel(trip: TripPosition): string {
+  const dest = trip.destination?.trim()
+  if (!dest) return trip.tripNo.slice(0, 3)
+  return dest.length <= 2 ? dest : dest.slice(0, 2)
 }
 
 // 色丸アイコンの直径。重なり回避の縦シフト量にも使う
 const ICON_D = 24
 
-/** 運行種別ごとのマーカー色 */
+/** 運行種別ごとのマーカー色。路線色が取れないときのフォールバック */
 const TYPE_COLOR: Record<string, string> = {
   subway:     '#2563eb',
   campus_bus: '#16a34a',
@@ -36,10 +46,11 @@ const TYPE_COLOR: Record<string, string> = {
   special:    '#a855f7',
 }
 
-// 車両アイコン生成＝色丸＋便名の白文字。
+// 車両アイコン生成＝色丸＋行先の白文字。丸の色は路線色に合わせる。
 // stackIndex: 同一地点に複数ピンがあるとき、重ならないよう上下にずらす段数
-function createTripIcon(trip: TripPosition, stackIndex = 0) {
+function createTripIcon(trip: TripPosition, lineColor: string | undefined, stackIndex = 0) {
   const color =
+    lineColor ??
     TYPE_COLOR[trip.tripType ?? ''] ??
     (trip.status === 'running' ? '#22c55e' : trip.status === 'approaching' ? '#f59e0b' : '#64748b')
 
@@ -52,8 +63,8 @@ function createTripIcon(trip: TripPosition, stackIndex = 0) {
     ? `<div style="position:absolute;left:${ICON_D / 2 - 0.5}px;bottom:100%;width:1px;height:${dy}px;background:${color};opacity:.5"></div>`
     : ''
   const html = `${connector}<div style="width:${ICON_D}px;height:${ICON_D}px;border-radius:50%;background:${color};
-      display:flex;align-items:center;justify-content:center;color:#fff;font:600 9px/1.1 monospace;
-      box-shadow:0 0 0 2px #fff;text-align:center">${tripNoHtml(trip.tripNo)}</div>`
+      display:flex;align-items:center;justify-content:center;color:#fff;font:600 10px/1.1 sans-serif;
+      box-shadow:0 0 0 2px #fff;text-align:center">${esc(markerLabel(trip))}</div>`
 
   return divIcon({
     html,
@@ -88,20 +99,20 @@ function stackIndices(trips: TripPosition[]): Map<string, number> {
 function TripDetail({ trip }: { trip: TripPosition }) {
   return (
     <div style={{ fontSize: 12, lineHeight: 1.6 }}>
-      <div><strong>{trip.tripNo}</strong></div>
+      <div><strong>{trip.destination ? `${trip.destination}行` : trip.tripNo}</strong></div>
       {trip.lineName && <div style={{ color: '#64748b' }}>{trip.lineName}</div>}
       <div>{trip.lastDepartedStop ?? '—'} → {trip.nextArrivalStop ?? '—'}</div>
       <div style={{ fontFamily: 'monospace' }}>
         {trip.lastDepartedTime ?? '--:--'} / {trip.nextTime ?? '--:--'}
         {trip.nextTimeKind === 'pass' ? '(通)' : ''}
       </div>
-      <div style={{ color: '#94a3b8', fontSize: 11 }}>status: {trip.status}</div>
+      <div style={{ color: '#94a3b8', fontSize: 11 }}>{trip.tripNo} / status: {trip.status}</div>
     </div>
   )
 }
 
 /** 車両マーカー群 */
-function TripMarkers({ trips }: { trips: TripPosition[] }) {
+function TripMarkers({ trips, lineColor }: { trips: TripPosition[]; lineColor: Map<number, string> }) {
   const stacks = stackIndices(trips)
   // マーカータップした便名を時刻照会（右メニュー）へプリセットする
   const { setFocusedTrip } = useFocusedTrip()
@@ -111,12 +122,17 @@ function TripMarkers({ trips }: { trips: TripPosition[] }) {
         <Marker
           key={keyOf(trip)}
           position={[trip.lat!, trip.lon!]}
-          icon={createTripIcon(trip, stacks.get(keyOf(trip)) ?? 0)}
+          icon={createTripIcon(
+            trip,
+            trip.lineId != null ? lineColor.get(trip.lineId) : undefined,
+            stacks.get(keyOf(trip)) ?? 0,
+          )}
           eventHandlers={{ click: () => setFocusedTrip(trip.tripNo) }}
         >
           <Tooltip direction="top" offset={[0, -8]} opacity={0.95}>
-            <span style={{ fontFamily: 'monospace', fontSize: 11 }}>
-              {trip.tripNo}{trip.lineName ? ` (${trip.lineName})` : ''}
+            <span style={{ fontSize: 11 }}>
+              {trip.destination ? `${trip.destination}行` : trip.tripNo}
+              {trip.lineName ? ` (${trip.lineName})` : ''}
             </span>
           </Tooltip>
           <Popup><TripDetail trip={trip} /></Popup>
@@ -153,7 +169,7 @@ export default function MapClient() {
           />
         ))}
 
-        <TripMarkers trips={activeTrips} />
+        <TripMarkers trips={activeTrips} lineColor={lineColor} />
       </MapContainer>
 
       {/* 状態表示（ラベルと値のみ） */}

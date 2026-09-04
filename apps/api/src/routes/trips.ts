@@ -45,6 +45,7 @@ tripsRouter.get('/positions', async (c) => {
         serviceDayOffset: i.serviceDayOffset,
         lastDepartedStop: i.from,
         nextArrivalStop: i.to,
+        destination: i.destination,
         lastDepartedTime: i.fromTime,
         nextArrivalTime: i.toKind === 'arr' ? i.toTime : null,
         nextTime: i.toTime,

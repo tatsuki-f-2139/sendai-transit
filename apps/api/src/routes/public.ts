@@ -71,6 +71,7 @@ publicRouter.get('/positions', async (c) => {
       fromTime: t.fromTime,
       toTime: t.toTime,
       toKind: t.toKind,
+      destination: t.destination,
       status: t.status,
     }))
 

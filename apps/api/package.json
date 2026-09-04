@@ -6,7 +6,11 @@
     "dev": "tsx watch src/index.ts",
     "build": "tsc",
     "start": "node dist/index.js",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit && tsc -p tsconfig.scripts.json",
+    "subway:fetch": "tsx scripts/subway/fetch.ts",
+    "subway:build": "tsx scripts/subway/build.ts",
+    "subway:load": "tsx scripts/subway/load.ts",
+    "subway:verify": "tsx scripts/subway/verify.ts"
   },
   "dependencies": {
     "@hono/node-server": "^1.13.7",

@@ -8,3 +8,6 @@ dist/
 !.env.local.example
 .DS_Store
 *.log
+
+# 生成物（data/subway/raw の原本からいつでも再生成できる）
+data/*/build/
