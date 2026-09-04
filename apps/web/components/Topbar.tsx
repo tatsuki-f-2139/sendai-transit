@@ -32,12 +32,12 @@ export function Topbar() {
   return (
     <AppBar position="static" elevation={0}>
       <Toolbar variant="dense" sx={{ gap: 1 }}>
-        <VehicleIcon sx={{ color: 'primary.main', mr: 0.5 }} />
+        <VehicleIcon sx={{ color: 'primary.contrastText', mr: 0.5 }} />
         <Typography
           variant="subtitle1"
           fontWeight={700}
           letterSpacing={2}
-          color="primary.main"
+          color="primary.contrastText"
           sx={{ flexGrow: 0, mr: 2, fontFamily: 'monospace' }}
         >
           SENDAI TRANSIT
@@ -55,7 +55,7 @@ export function Topbar() {
               component="a"
               href={`${BASE_PATH}${href}`}
               size="small"
-              sx={{ color: 'text.secondary', '&:hover': { color: 'primary.main' } }}
+              sx={{ color: 'rgba(255,255,255,0.72)', '&:hover': { color: '#fff' } }}
             >
               {label}
             </Button>
@@ -68,7 +68,7 @@ export function Topbar() {
         <Chip
           label={time}
           size="small"
-          sx={{ fontFamily: 'monospace', color: 'text.secondary', borderColor: 'divider' }}
+          sx={{ fontFamily: 'monospace', color: 'rgba(255,255,255,0.85)', borderColor: 'rgba(255,255,255,0.35)' }}
           variant="outlined"
         />
       </Toolbar>

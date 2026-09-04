@@ -1,22 +1,37 @@
 // theme/index.ts — MUI ダークテーマ定義
+//
+// メインカラーは東北大学のスクールカラー「紫」。
+// 大学の VI ガイドラインで公開されている指定値（CMYK/RGB）は取得できていないため、
+// 下の TOHOKU_PURPLE は見た目で寄せた値。正式な指定色が分かったらここだけ差し替える。
 import { createTheme } from '@mui/material/styles'
+
+/** 東北大学のスクールカラー「紫」（基準色）。AppBar など面で使う */
+export const TOHOKU_PURPLE = '#5B2A86'
+/** 暗い背景の上で文字・アイコンとして読める明度に上げた紫 */
+const PURPLE_MAIN = '#9A63D1'
+const PURPLE_LIGHT = '#C4A2E8'
+
+// 背景は紫に寄せたニュートラル。青系スレートのままだと主色が浮く
+const BG_DEFAULT = '#151020'
+const BG_PAPER = '#211A30'
+const DIVIDER = '#3B3050'
 
 export const theme = createTheme({
   palette: {
     mode: 'dark',
-    primary:   { main: '#3b82f6' }, // blue-500
+    primary:   { main: PURPLE_MAIN, light: PURPLE_LIGHT, dark: TOHOKU_PURPLE, contrastText: '#ffffff' },
     secondary: { main: '#22c55e' }, // green-500
     error:     { main: '#ef4444' },
     warning:   { main: '#f59e0b' },
     background: {
-      default: '#0f172a', // slate-900
-      paper:   '#1e293b', // slate-800
+      default: BG_DEFAULT,
+      paper:   BG_PAPER,
     },
     text: {
-      primary:   '#f1f5f9', // slate-100
-      secondary: '#94a3b8', // slate-400
+      primary:   '#f2eefa',
+      secondary: '#a99fc0',
     },
-    divider: '#334155',     // slate-700
+    divider: DIVIDER,
   },
   typography: {
     fontFamily: '"Noto Sans JP", "Inter", sans-serif',
@@ -26,18 +41,22 @@ export const theme = createTheme({
   components: {
     MuiAppBar: {
       styleOverrides: {
-        root: { backgroundImage: 'none', backgroundColor: '#0f172a', borderBottom: '1px solid #334155' },
+        root: {
+          backgroundImage: 'none',
+          backgroundColor: TOHOKU_PURPLE,
+          borderBottom: `1px solid ${DIVIDER}`,
+        },
       },
     },
     MuiDrawer: {
       styleOverrides: {
-        paper: { backgroundColor: '#1e293b', borderRight: '1px solid #334155' },
+        paper: { backgroundColor: BG_PAPER, borderRight: `1px solid ${DIVIDER}` },
       },
     },
     MuiTableCell: {
       styleOverrides: {
-        root: { borderColor: '#334155' },
-        head: { backgroundColor: '#0f172a', fontWeight: 600 },
+        root: { borderColor: DIVIDER },
+        head: { backgroundColor: BG_DEFAULT, fontWeight: 600 },
       },
     },
   },
