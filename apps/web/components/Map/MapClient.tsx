@@ -76,6 +76,19 @@ function CityZoomLimit() {
   return null
 }
 
+/**
+ * 地図の何も無いところをクリックしたら選択を解除する。
+ * Leaflet はマーカーなど interactive なレイヤのクリックを地図まで伝播させないので、
+ * ここに来るのは「マーカー以外を押した」ときだけ。
+ */
+function ClearSelectionOnMapClick() {
+  const { selectTrip, selectStop } = useSelection()
+  useMapEvents({
+    click: () => { selectTrip(null); selectStop(null) },
+  })
+  return null
+}
+
 /** 現在のズームを親へ持ち上げる（停留所ラベルの出し分けに使う） */
 function ZoomWatcher({ onChange }: { onChange: (z: number) => void }) {
   const map = useMapEvents({ zoomend: () => onChange(map.getZoom()) })
@@ -302,6 +315,7 @@ export default function MapClient() {
       >
         <CityZoomLimit />
         <ZoomWatcher onChange={setZoom} />
+        <ClearSelectionOnMapClick />
 
         {/* 地理院タイル（淡色）をグレースケールにして下地にする。
             路線・車両・停留所の色だけが立つようにするため（globals.css の .basemap-gray） */}
@@ -316,6 +330,8 @@ export default function MapClient() {
           <Polyline
             key={l.lineId}
             positions={l.coords}
+            // 線はクリック対象にしない。押したときは「何も無いところ」と同じ扱いで選択を解除する
+            interactive={false}
             pathOptions={{
               color: l.lineColor ?? PURPLE,
               // 便を選んでいる間は細くして主従を付ける。透過率は変えない（10%のまま）
@@ -329,6 +345,7 @@ export default function MapClient() {
         {ahead && ahead.coords.length > 1 && (
           <Polyline
             positions={ahead.coords}
+            interactive={false}
             pathOptions={{ color: HIGHLIGHT, weight: 6, opacity: OPACITY }}
           />
         )}
