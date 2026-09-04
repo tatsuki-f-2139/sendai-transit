@@ -74,8 +74,9 @@
 
 | # | 準備 | 状況 |
 |---|------|------|
-| 1 | GitHub リポジトリを作って push する（開発ルール2、URL 記載のため必須） | **未着手**（remote 未設定） |
-| 2 | GitHub Pages に公開して、審査員が触れる URL を用意する | 未着手（`DEPLOY.md` に手順） |
+| 1 | GitHub リポジトリを作って push する（開発ルール2、URL 記載のため必須） | **完了** https://github.com/tatsuki-f-2139/sendai-transit （private） |
+| 2 | 審査員が触れる公開 URL を用意する | 未着手。private なので GitHub Pages は不可 → **Cloudflare Pages**（`DEPLOY.md`） |
+| 2b | 審査員がコードを見られるようにする（private のままでよいか、審査員を collaborator に招くか、提出直前に public にするか） | **要判断** |
 | 3 | スクリーンショット（PC・スマホ、バスと地下鉄が同時に動いている時間帯） | 平日の 8:30／10:10／13:00 あたりが両方走っていて絵になる |
 | 4 | アーキテクチャ図 | 未作成 |
 | 5 | 青葉山循環便の未確定 4停車を原本PDFで確認して修正 | 未着手（`commit/20260904_campusbus_import/PLAN.md` §5） |

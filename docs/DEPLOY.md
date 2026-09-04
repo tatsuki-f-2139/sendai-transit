@@ -4,7 +4,12 @@
 
 ## 結論
 
-**GitHub Pages だけで成立する。** サーバも DB も要らない。
+**静的ホスティングだけで成立する。** サーバも DB も要らない。
+
+ただしリポジトリは **private** で運用すると決めたため、GitHub Pages の無料枠は使えない
+（Pages を無料で使えるのは public リポジトリのみ）。
+private のまま無料で公開するなら **Cloudflare Pages**（private リポジトリに対応・無料）を使う。
+配信するものは同じ静的ファイルなので、下の設計はホスティング先を問わず変わらない。
 
 理由は単純で、このアプリには**リアルタイムの入力が無い**から。
 走行位置は「時刻表 × 経路の線形 × 現在時刻」の純粋な関数で、
@@ -40,8 +45,8 @@ gzip 13KB は画像1枚より軽い。初回に1回読めば、以後の描画�
    ↓  scripts/*/build.ts   … DB不要。名寄せ・線上位置の射影・日跨ぎの解決・検証
    ↓  scripts/*/verify.ts  … calcPositions を実走させて検算
 静的バンドル  apps/web/public/data/*.json（gzip 13KB）
-   ↓  GitHub Actions（push → build → deploy）
-GitHub Pages（静的）
+   ↓  Cloudflare Pages（private リポジトリを直接ビルド）／または GitHub Actions
+静的ホスティング
    ↓  ブラウザが毎秒 calcPositions を回して現在位置を描く
 ```
 
@@ -54,8 +59,8 @@ DB は**取り込みの検証と編集のためにローカルでだけ**使う�
 | 1 | `calcPositions` / `serviceCalendar` / `geo` を `packages/core` へ移し、API と Web で同じコードを使う | 小 |
 | 2 | `web:data` スクリプトで `apps/web/public/data/bundle.json` を生成（build 出力を圧縮エンコード） | 小 |
 | 3 | Web を「バンドルを読んでクライアントで計算」に切り替え（`useTripPositions` の fetch 先を差し替え） | 小 |
-| 4 | `next.config.ts` を `output: 'export'` ＋ `basePath: '/<リポジトリ名>'`（`rewrites` は静的書き出しでは効かないので外す） | 小 |
-| 5 | `.github/workflows/pages.yml`（build → `actions/deploy-pages`） | 小 |
+| 4 | `next.config.ts` を `output: 'export'`（Cloudflare Pages はルート配信なので `basePath` 不要。GitHub Pages に置く場合のみ `/<リポジトリ名>` が要る。`rewrites` は静的書き出しでは効かないので外す） | 小 |
+| 5 | Cloudflare Pages に private リポジトリを接続（ビルドコマンド `pnpm build`、出力 `apps/web/out`）。GitHub Pages に戻す場合は `.github/workflows/pages.yml` | 小 |
 | 6 | `/editor` と書き込み系 API を静的版から外す（ローカル専用にする） | 小 |
 
 ## トレードオフ
@@ -74,7 +79,7 @@ DB は**取り込みの検証と編集のためにローカルでだけ**使う�
 
 | 方式 | 無料枠 | 向き |
 |------|--------|------|
-| **Cloudflare Pages + Workers + D1** | Workers 10万req/日、D1 5GB | 第一候補。API と SQLite を無料で持てる。将来 GTFS-RT のプロキシにも使える |
+| **Cloudflare Pages + Workers + D1** | Pages は private リポジトリ可・帯域無制限、Workers 10万req/日、D1 5GB | **本構成の第一候補。** 静的配信も API も無料で持てる。将来 GTFS-RT のプロキシにも使える |
 | Vercel Hobby | 個人・非商用のみ | サーバーレス関数は使えるが DB は外部が必要 |
 | Render / Fly.io | 無料枠は制限・スリープあり | 初回アクセスが遅くなるのでデモ向きではない |
 | Supabase | Postgres 無料枠 | 非アクティブで一時停止される点に注意 |
@@ -84,7 +89,8 @@ DB は**取り込みの検証と編集のためにローカルでだけ**使う�
 
 ## 注意点
 
-- GitHub Pages は**公開リポジトリなら無料**。プライベートで使うには有料プランが要る
-- URL は `https://<user>.github.io/<repo>/` になるので `basePath` の設定が必須
+- GitHub Pages は**公開リポジトリなら無料**。**本リポジトリは private なので使えない**（GitHub Pro 以上が必要）
+- GitHub Pages を使う場合の URL は `https://<user>.github.io/<repo>/` なので `basePath` の設定が必須。
+  Cloudflare Pages は独自サブドメイン（`<project>.pages.dev`）のルート配信なので `basePath` 不要
 - Pages の制限: 1サイト 1GB、帯域 100GB/月、ビルド 10回/時。この規模では余裕
 - 地理院タイルと仙台市オープンデータの**出典表示は静的版でも必須**（地図の attribution に実装済み）
