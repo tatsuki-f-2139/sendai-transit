@@ -400,12 +400,16 @@ export interface StopDeparture {
   isTerminal: boolean
 }
 
-/** 指定した停留所に停まる全便を時刻順に返す */
+/**
+ * 指定した停留所に停まる便を時刻順に返す。
+ * **今日走る便だけ**（平日／土休ダイヤの両方を並べると同じ時刻に2本並んで読めない）。
+ */
 export function stopTimetable(b: Bundle, stopCode: string): StopDeparture[] {
   const stopIdx = b.stops.findIndex((s) => s.stopCode === stopCode)
   if (stopIdx < 0) return []
   const out: StopDeparture[] = []
   for (const t of b.trips) {
+    if (!runsOn(t.dayType, 0)) continue
     for (const s of t.stops) {
       if (s.stopId !== stopIdx) continue
       const time = s.departureTime ?? s.arrivalTime ?? '00:00:00'

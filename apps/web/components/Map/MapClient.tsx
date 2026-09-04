@@ -32,7 +32,7 @@ const CITY_BOUNDS = latLngBounds([38.12, 140.49], [38.46, 141.07])
 const ZOOM_SNAP = 0.25
 
 /** 停留所名のラベルを出すズーム。これ未満は点だけにして地図を潰さない */
-const LABEL_ZOOM = 13
+const LABEL_ZOOM = 14
 
 /** 停留所アイコンを出す地下鉄駅（キャンパスからの乗り継ぎ点） */
 const SUBWAY_STOP_CODES = ['T02', 'T03'] // 青葉山 / 川内
@@ -104,13 +104,13 @@ function markerLabel(trip: TripPosition): string {
 // 丸は**必ず箱の中心**に置く（回転させるのは三角を含む層なので、中心から外れると丸が公転してしまう）。
 // 三角は箱の上端から描き、丸の中に食い込ませる。丸からはみ出す長さ（= r - 丸の半径）が
 // 見た目の矢印の大きさになるので、そこを大きく取るために箱を広げている。
-/** 車両アイコンの一辺 */
-const ICON_D = 64
+/** 車両アイコンの一辺。丸からはみ出す長さ（= 一辺/2 - 丸の半径）が見た目の矢印の大きさになる */
+const ICON_D = 48
 /** 丸の半径 */
 const DOT_R = 15
-/** 進行方向の三角（底辺の半幅・高さ） */
-const ARROW_HALF_W = 20
-const ARROW_H = 32
+/** 進行方向の三角（底辺の半幅・高さ）。底辺は丸に少し食い込ませる */
+const ARROW_HALF_W = 10
+const ARROW_H = 13
 /** 段積みの縦シフト量 */
 const STACK_DY = 30
 
@@ -343,7 +343,9 @@ export default function MapClient() {
               zIndexOffset={hit ? 500 : 0}
               icon={createStopIcon(
                 s.stopName,
-                showLabels || !!hit,
+                // 便を選んでいる間は、その便が停まる停留所だけ名前を出す。
+                // 全部の名前を出したままだと経路が名前に埋もれる
+                hit ? true : (showLabels && !ahead),
                 !!hit || s.stopCode === selectedStopCode,
                 hit?.time,
               )}

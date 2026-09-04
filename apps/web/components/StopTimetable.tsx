@@ -1,5 +1,5 @@
 'use client'
-import { useEffect, useMemo, useRef } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import Box from '@mui/material/Box'
 import Typography from '@mui/material/Typography'
 import Chip from '@mui/material/Chip'
@@ -9,6 +9,8 @@ import TableHead from '@mui/material/TableHead'
 import TableRow from '@mui/material/TableRow'
 import TableCell from '@mui/material/TableCell'
 import Button from '@mui/material/Button'
+import Checkbox from '@mui/material/Checkbox'
+import FormControlLabel from '@mui/material/FormControlLabel'
 import { useBundle } from '@/hooks/useBundle'
 import { useSelection } from '@/hooks/useSelection'
 import { stopTimetable } from '@/lib/bundle'
@@ -23,10 +25,17 @@ export function StopTimetable() {
   const { selectedStopCode, selectStop } = useSelection()
 
   const stop = bundle?.stops.find((s) => s.stopCode === selectedStopCode) ?? null
-  const rows = useMemo(
+  // 当停留所止まり（ここで運行が終わる便）は「乗る」用途では不要なので、まとめて隠せるようにする
+  const [hideTerminal, setHideTerminal] = useState(false)
+  const all = useMemo(
     () => (bundle && selectedStopCode ? stopTimetable(bundle, selectedStopCode) : []),
     [bundle, selectedStopCode],
   )
+  const rows = useMemo(
+    () => (hideTerminal ? all.filter((r) => !r.isTerminal) : all),
+    [all, hideTerminal],
+  )
+  const terminalCount = all.length - all.filter((r) => !r.isTerminal).length
 
   // 「次の便」= 現在時刻以降で最初の行。ここから下だけを既定で見せる
   const nowMin = Math.floor(nowSeconds() / 60)
@@ -42,9 +51,29 @@ export function StopTimetable() {
 
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0 }}>
-      <Box sx={{ px: 1.5, py: 1, display: 'flex', alignItems: 'center', gap: 1, borderBottom: '1px solid', borderColor: 'divider' }}>
-        <Typography variant="subtitle2" fontWeight={700} sx={{ flex: 1 }}>{stop.stopName}</Typography>
-        <Button size="small" onClick={() => selectStop(null)}>閉じる</Button>
+      <Box sx={{ px: 1.5, py: 1, borderBottom: '1px solid', borderColor: 'divider' }}>
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+          <Typography variant="subtitle2" fontWeight={700} sx={{ flex: 1 }}>{stop.stopName}</Typography>
+          <Button size="small" onClick={() => selectStop(null)}>閉じる</Button>
+        </Box>
+        {terminalCount > 0 && (
+          <FormControlLabel
+            sx={{ m: 0 }}
+            control={
+              <Checkbox
+                size="small"
+                checked={hideTerminal}
+                onChange={(e) => setHideTerminal(e.target.checked)}
+                sx={{ py: 0.25 }}
+              />
+            }
+            label={
+              <Typography variant="caption" color="text.secondary">
+                当停留所止まりを隠す（{terminalCount}便）
+              </Typography>
+            }
+          />
+        )}
       </Box>
 
       {rows.length === 0 ? (
