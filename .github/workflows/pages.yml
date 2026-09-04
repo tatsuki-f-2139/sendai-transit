@@ -1,0 +1,75 @@
+# GitHub Pages へ静的サイトを配信する。
+#
+# このアプリの走行位置はリアルタイム入力に依存しない純関数なので、
+# サーバも DB も要らない。出典の原本（data/*/raw）からバンドルを組み立てて
+# 静的書き出しするだけで動く。CI で DB を立てる必要はない。
+#
+# ※ GitHub Pages を無料で使えるのは public リポジトリのみ。
+#   private のままにする場合は Cloudflare Pages を使う（docs/DEPLOY.md）。
+name: Deploy to GitHub Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+# 走行中のデプロイは打ち切らず、後続を1つだけ待たせる
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: 共有パッケージをビルド
+        run: |
+          pnpm --filter @sendai/types build
+          pnpm --filter @sendai/core build
+
+      - name: 出典から配信バンドルを作る
+        run: |
+          pnpm --filter @sendai/api subway:build
+          pnpm --filter @sendai/api campusbus:build
+          pnpm --filter @sendai/api bundle
+
+      - name: 静的書き出し
+        # Pages は https://<user>.github.io/<repo>/ で配信されるので basePath が要る
+        env:
+          NEXT_PUBLIC_BASE_PATH: /${{ github.event.repository.name }}
+        run: pnpm --filter @sendai/web build:static
+
+      # Jekyll に _next/ を無視されないようにする
+      - run: touch apps/web/out/.nojekyll
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: apps/web/out
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
