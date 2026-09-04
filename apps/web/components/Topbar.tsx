@@ -40,11 +40,11 @@ export function Topbar() {
         <Typography
           variant="subtitle1"
           fontWeight={700}
-          letterSpacing={2}
+          letterSpacing={1.5}
           color="primary.contrastText"
           sx={{ flexGrow: 0, mr: 2, fontFamily: 'monospace' }}
         >
-          SENDAI TRANSIT
+          TOHOKU UNIV. TRANSIT
         </Typography>
 
         {/* editor はスマートフォンから使わない方針のため md 未満では出さない

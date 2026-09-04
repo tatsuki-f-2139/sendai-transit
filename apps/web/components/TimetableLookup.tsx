@@ -17,9 +17,9 @@ import TableRow from '@mui/material/TableRow'
 import TableCell from '@mui/material/TableCell'
 import CloseIcon from '@mui/icons-material/Close'
 import { useTripPositions } from '@/hooks/useTripPositions'
-import { useFocusedTrip } from '@/hooks/useFocusedTrip'
+import { useSelection } from '@/hooks/useSelection'
 import type { TripPosition } from '@sendai/types'
-import { loadBundle, searchTrips, lookupStops, type SearchCandidate, type LookupStop } from '@/lib/bundle'
+import { loadBundle, searchTrips, lookupStops, hhmm, type SearchCandidate, type LookupStop } from '@/lib/bundle'
 
 /** /api/timetable/search の候補1件 */
 /** 日付をまたいだ最初の時刻に付ける印（幅の狭い PC パネルで使う） */
@@ -60,7 +60,7 @@ function predParts(time: string, day: number, minutes: number): { day: number; h
 
 /**
  * 日付をまたいだ「最初の時刻」に印を付けるためのフラグ配列（着/発それぞれ）。
- * 着→発→次駅…の時刻順に見て、直前の時刻より絶対日が大きくなった最初の時刻を true にする。
+ * 着→発→次の停留所…の時刻順に見て、直前の時刻より絶対日が大きくなった最初の時刻を true にする。
  * dayAt は各時刻の絶対日を返す（所定＝day フィールド、予想＝遅延加算後の日）。無い時刻は null。
  */
 function crossMarks(
@@ -98,7 +98,7 @@ function findDelay(positions: TripPosition[], tripId: number, depDate: string): 
  */
 export function TimetableLookup({ wide }: { wide: boolean }) {
   const { positions } = useTripPositions()
-  const { tripNo: focusedTripNo } = useFocusedTrip()
+  const { focusedTripNo } = useSelection()
   const today = new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Tokyo' }) // YYYY-MM-DD
 
   const [query, setQuery] = useState('')
@@ -207,7 +207,7 @@ export function TimetableLookup({ wide }: { wide: boolean }) {
 
   // 候補の始終着停留所名も略称で表示（全デバイス）
   const summary = (c: SearchCandidate) =>
-    `${c.fromName ? shortStop(c.fromName) : '?'} ${c.fromTime ?? ''} → ${c.toName ? shortStop(c.toName) : '?'} ${c.toTime ?? ''}`
+    `${c.fromName ? shortStop(c.fromName) : '?'} ${hhmm(c.fromTime)} → ${c.toName ? shortStop(c.toName) : '?'} ${hhmm(c.toTime)}`
 
   return (
     <Box sx={{ p: 1.5, display: 'flex', flexDirection: 'column', gap: 1.5 }}>
@@ -258,7 +258,7 @@ export function TimetableLookup({ wide }: { wide: boolean }) {
                 {c.lineName && <Chip label={c.lineName} size="small" sx={{ height: 16, fontSize: 9 }} />}
                 {!c.isActive && <Chip label="在線非表示" size="small" variant="outlined" sx={{ height: 16, fontSize: 9 }} />}
                 <Typography variant="caption" color="text.secondary" sx={{ ml: 'auto', fontFamily: 'monospace' }}>
-                  {c.stopCount}駅
+                  {c.stopCount}停
                 </Typography>
               </Box>
               <Typography variant="caption" color="text.primary" sx={{ display: 'block', fontFamily: 'monospace' }}>
@@ -339,13 +339,14 @@ function StopRow({ stop, wide, delayMin, schedArrMark, schedDepMark, predArrMark
   const isPass = stop.stopType === 'pass'
   const delayed = delayMin != null && delayMin > 0
 
-  // 所定時刻の表示: 幅のあるスマホは翌/翌々を冠し、狭い PC は日跨ぎ初回に ㋵
+  // 所定時刻の表示: 秒は出さず hh:mm に丸める。
+  // 幅のあるスマホは翌/翌々を冠し、狭い PC は日跨ぎ初回に ㋵
   const schedText = (time: string, day: number, mark: boolean) =>
-    wide ? `${dayPrefix(day)}${time}` : `${mark ? CROSS + ' ' : ''}${time}`
+    wide ? `${dayPrefix(day)}${hhmm(time)}` : `${mark ? CROSS + ' ' : ''}${hhmm(time)}`
   // 予想時刻（遅延加算）: 同様に翌/翌々 or ㋵
   const predText = (time: string, day: number, mark: boolean) => {
     const p = predParts(time, day, delayMin as number)
-    return wide ? `${dayPrefix(p.day)}${p.hhmmss}` : `${mark ? CROSS + ' ' : ''}${p.hhmmss}`
+    return wide ? `${dayPrefix(p.day)}${hhmm(p.hhmmss)}` : `${mark ? CROSS + ' ' : ''}${hhmm(p.hhmmss)}`
   }
 
   const timeCell = (time: string | null, day: number, schedMark: boolean, predMark: boolean) => (

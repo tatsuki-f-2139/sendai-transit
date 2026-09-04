@@ -1,1 +1,11 @@
-@import "tailwindcss";
+/* 地理院タイル（淡色）を白黒にして下地にする。
+   路線・車両・停留所の色だけが立つようにするため、タイル層だけへ掛ける */
+.basemap-gray {
+  filter: grayscale(1) contrast(1.02) brightness(1.03);
+}
+
+/* Leaflet の出典表示。白基調に合わせて控えめにする */
+.leaflet-control-attribution {
+  font-size: 10px;
+  background: rgba(255, 255, 255, 0.85);
+}

@@ -4,7 +4,7 @@
 // **バンドル1ファイルを読んでブラウザで calcPositions を回す**だけで地図が成立する。
 // 計算は @sendai/core（API と同じコード）を使うので、サーバ版と結果が一致する。
 import type { Line, TimetableStop, TripPosition, TripType } from '@sendai/types'
-import { calcPositions, nowSeconds, runsOn } from '@sendai/core'
+import { calcPositions, nowSeconds, runsOn, sliceLine } from '@sendai/core'
 
 // -------------------------
 // バンドルの生表現（apps/api/scripts/bundle.ts と 1:1）
@@ -40,7 +40,16 @@ export interface BundleLine extends Line {
   coords: [number, number][]
 }
 
-interface BundleTrip {
+export interface BundleStop {
+  stopCode: string
+  stopName: string
+  lat: number
+  lon: number
+  /** この停留所が載っている路線（方向ごとに line を分けているので複数になる） */
+  lineIds: number[]
+}
+
+export interface BundleTrip {
   /** バンドル内の通し番号。DB の trip_id の代わりに、画面内で便を指すのに使う */
   tripId: number
   tripNo: string
@@ -56,6 +65,7 @@ export interface Bundle {
   generatedAt: string
   attribution: string
   lines: BundleLine[]
+  stops: BundleStop[]
   /** line_id → 線形座標。calcPositions に渡す */
   lineGeo: Map<number, [number, number][]>
   trips: BundleTrip[]
@@ -125,7 +135,15 @@ function decode(raw: RawBundle): Bundle {
     }
   })
 
-  return { generatedAt: raw.generatedAt, attribution: raw.attribution, lines, lineGeo, trips }
+  const stops: BundleStop[] = raw.stops.map(([code, name, lat, lon], si) => ({
+    stopCode: code,
+    stopName: name,
+    lat,
+    lon,
+    lineIds: (membershipsOf.get(si) ?? []).map((m) => m.lineId),
+  }))
+
+  return { generatedAt: raw.generatedAt, attribution: raw.attribution, lines, stops, lineGeo, trips }
 }
 
 // -------------------------
@@ -174,6 +192,7 @@ export function positionsAt(b: Bundle, nowSec: number): TripPosition[] {
         lastDepartedStop: pos.lastStop?.stopName ?? null,
         nextArrivalStop: pos.nextStop?.stopName ?? null,
         destination: t.destination,
+        heading: pos.heading,
         lastDepartedTime: pos.lastStop?.departureTime ?? null,
         nextArrivalTime: pos.nextTimeKind === 'arr' ? pos.nextTime ?? null : null,
         nextTime: pos.nextTime ?? null,
@@ -260,4 +279,131 @@ export function lookupStops(b: Bundle, tripId: number): LookupStop[] {
     departureDay: s.departureDay,
     stopType: s.stopType,
   }))
+}
+
+// -------------------------
+// 表示ユーティリティ
+// -------------------------
+
+/** "HH:MM:SS" → "HH:MM"。画面では秒を出さない */
+export function hhmm(time: string | null | undefined): string {
+  if (!time) return '--:--'
+  return time.slice(0, 5)
+}
+
+// -------------------------
+// 選択した便の「これから走る区間」
+// -------------------------
+
+export interface RouteAheadStop {
+  stopCode: string
+  stopName: string
+  lat: number
+  lon: number
+  /** 到着時刻 HH:MM */
+  time: string
+  /** 始発日からの日数（翌日にまたぐ停車の表示に使う） */
+  day: number
+  isTerminal: boolean
+}
+
+export interface RouteAhead {
+  /** 現在位置から終点までの線形 */
+  coords: [number, number][]
+  /** これから停まる停留所（現在位置より先） */
+  stops: RouteAheadStop[]
+}
+
+/**
+ * 選んだ便の、現在位置から終点までの経路と残りの停車地を返す。
+ * 経路は線形を弧長で切り出すので、道なりに沿ったポリラインになる。
+ */
+export function routeAhead(
+  b: Bundle,
+  tripId: number,
+  serviceDayOffset: number,
+  nowSec: number,
+): RouteAhead | null {
+  const t = b.trips[tripId]
+  if (!t) return null
+  const results = calcPositions(t.stops, nowSec, b.lineGeo)
+  const pos = results.find((r) => r.serviceDayOffset === serviceDayOffset) ?? results[0]
+  if (!pos || pos.lat == null || pos.lon == null) return null
+
+  const nextSeq = pos.nextStop?.stopSequence ?? pos.lastStop?.stopSequence ?? 1
+  const remaining = t.stops.filter((s) => s.stopSequence >= nextSeq)
+  const last = t.stops[t.stops.length - 1]
+
+  const coords = b.lineGeo.get(t.lineId)
+  let path: [number, number][] = []
+  if (coords && pos.lastStop?.positionOnLine != null && pos.nextStop?.positionOnLine != null) {
+    const tNow = pos.lastStop.positionOnLine +
+      (pos.ratio ?? 0) * (pos.nextStop.positionOnLine - pos.lastStop.positionOnLine)
+    const tEnd = last.positionOnLine
+    if (tEnd != null) path = sliceLine(coords, tNow, tEnd)
+  }
+  if (path.length < 2) {
+    // 線形が引けない便は停留所を直線で結ぶ（表示が消えるよりはよい）
+    path = [[pos.lat, pos.lon], ...remaining
+      .filter((s) => s.lat != null && s.lon != null)
+      .map((s) => [s.lat as number, s.lon as number] as [number, number])]
+  }
+
+  return {
+    coords: path,
+    stops: remaining.map((s) => ({
+      stopCode: String(s.stopId ?? ''),
+      stopName: s.stopName ?? '',
+      lat: s.lat ?? 0,
+      lon: s.lon ?? 0,
+      time: hhmm(s.arrivalTime ?? s.departureTime),
+      day: s.arrivalDay ?? 0,
+      isTerminal: s.stopSequence === last.stopSequence,
+    })),
+  }
+}
+
+// -------------------------
+// 停留所の時刻表
+// -------------------------
+
+export interface StopDeparture {
+  tripNo: string
+  lineName: string
+  destination: string | null
+  /** 着時刻 HH:MM（始発は '--:--'） */
+  arrival: string
+  /** 発時刻 HH:MM（終点は '--:--'） */
+  departure: string
+  /** 並べ替え用の絶対分（始発日0時から） */
+  absMin: number
+  isOrigin: boolean
+  isTerminal: boolean
+}
+
+/** 指定した停留所に停まる全便を時刻順に返す */
+export function stopTimetable(b: Bundle, stopCode: string): StopDeparture[] {
+  const stop = b.stops.find((s) => s.stopCode === stopCode)
+  if (!stop) return []
+  const stopIdx = b.stops.indexOf(stop)
+  const out: StopDeparture[] = []
+  for (const t of b.trips) {
+    for (const s of t.stops) {
+      if (s.stopId !== stopIdx) continue
+      const isOrigin = s.stopType === 'origin'
+      const isTerminal = s.stopType === 'terminal'
+      const abs = (s.departureTime ?? s.arrivalTime ?? '00:00:00')
+      out.push({
+        tripNo: t.tripNo,
+        lineName: t.lineName,
+        destination: t.destination,
+        arrival: isOrigin ? '--:--' : hhmm(s.arrivalTime),
+        departure: isTerminal ? '--:--' : hhmm(s.departureTime),
+        absMin: Number(abs.slice(0, 2)) * 60 + Number(abs.slice(3, 5)) + (s.departureDay ?? 0) * 1440,
+        isOrigin,
+        isTerminal,
+      })
+    }
+  }
+  return out.sort((a, b2) => a.absMin - b2.absMin)
 }

@@ -113,6 +113,30 @@ export function interpolateOnLine(
 }
 
 /**
+ * 線形に沿った進行方位を返す。現在位置と「少し先」の点を結ぶ向きを採る。
+ * 区間の両端を結ぶ直線ではなくカーブに追従するので、矢印が道なりを向く。
+ */
+function headingOnLine(
+  progress: number,
+  from: TimetableStop,
+  to: TimetableStop,
+  lineCoords: [number, number][],
+  here: [number, number],
+): number | undefined {
+  if (from.positionOnLine == null || to.positionOnLine == null) return undefined
+  const t = from.positionOnLine + progress * (to.positionOnLine - from.positionOnLine)
+  // 進行の向き（線形上で位置が増えるか減るか）に 20m 相当だけ先を見る
+  const dir = to.positionOnLine >= from.positionOnLine ? 1 : -1
+  const ahead = coordAtProgress(lineCoords, Math.max(0, Math.min(1, t + dir * LOOKAHEAD_RATIO)))
+  if (!ahead) return undefined
+  if (ahead[0] === here[0] && ahead[1] === here[1]) return undefined
+  return bearingDeg(here, ahead)
+}
+
+/** 方位を取るために先読みする線上位置の割合。短すぎると座標が同一で方位が出ない */
+const LOOKAHEAD_RATIO = 0.004
+
+/**
  * 駅座標 (lat, lon) を線形 coords([lat,lon][]) へ垂線射影し、線上位置(0.0〜1.0)と乖離距離(m)を返す。
  * line_stops に positionOnLine が無い駅や、共有駅を別線区として扱う判定に使う。
  * @returns { pos, dist }、または coords が不正な場合は null
@@ -145,6 +169,50 @@ export function projectOntoLine(
   return { pos: best.arc / total, dist: best.dist }
 }
 
+/**
+ * 2点間の方位（度。0=北、時計回り）。
+ * この距離・緯度では平面近似で十分（地図アイコンの向きにしか使わない）。
+ */
+export function bearingDeg(from: [number, number], to: [number, number]): number {
+  const mx = 111320 * Math.cos((from[0] * Math.PI) / 180)
+  const dx = (to[1] - from[1]) * mx
+  const dy = (to[0] - from[0]) * 110540
+  if (dx === 0 && dy === 0) return 0
+  return (Math.atan2(dx, dy) * 180) / Math.PI
+}
+
+/**
+ * 線形上の弧長位置 tFrom〜tTo（0〜1）の区間を切り出す。
+ * 便を選んだときに「これから走る区間」だけを強調表示するのに使う。
+ */
+export function sliceLine(
+  coords: [number, number][],
+  tFrom: number,
+  tTo: number,
+): [number, number][] {
+  if (coords.length < 2) return coords
+  const a = Math.max(0, Math.min(1, Math.min(tFrom, tTo)))
+  const b = Math.max(0, Math.min(1, Math.max(tFrom, tTo)))
+  const cum: number[] = [0]
+  let total = 0
+  for (let i = 1; i < coords.length; i++) {
+    total += haversineMeters(coords[i - 1][0], coords[i - 1][1], coords[i][0], coords[i][1])
+    cum.push(total)
+  }
+  if (total <= 0) return coords
+  const from = a * total, to = b * total
+  const out: [number, number][] = []
+  const head = coordAtProgress(coords, a)
+  if (head) out.push(head)
+  for (let i = 0; i < coords.length; i++) {
+    if (cum[i] > from && cum[i] < to) out.push(coords[i])
+  }
+  const tail = coordAtProgress(coords, b)
+  if (tail) out.push(tail)
+  // 進行方向（tFrom → tTo）に並べ直す
+  return tFrom <= tTo ? out : out.reverse()
+}
+
 // -------------------------
 // 位置計算結果の型
 // -------------------------
@@ -164,6 +232,12 @@ export interface CalcPositionResult {
   nextTime?: string | null
   /** nextTime の種別。'arr'=着 / 'pass'=通過。終点は常に 'arr' */
   nextTimeKind?: NextTimeKind
+  /**
+   * 進行方位（度。0=北、時計回り）。線形に沿って少し先の点との方位を採る。
+   * 地図の矢印アイコンの向きに使う。線形が無く直線補間になった場合は
+   * 前後の停留所を結ぶ向き。求まらなければ undefined
+   */
+  heading?: number
 }
 
 /** 次駅時刻の種別 */
@@ -371,7 +445,13 @@ function evalAt(
     const segCoords = coordsForSegment(last.stop, next.stop, lineGeoMap)
     if (segCoords && segCoords.length > 1) {
       const coord = interpolateOnLine(ratio, last.stop, next.stop, segCoords)
-      if (coord) return { lat: coord[0], lon: coord[1], status: 'running', ratio, lastStop: last.stop, nextStop: next.stop }
+      if (coord) {
+        return {
+          lat: coord[0], lon: coord[1], status: 'running', ratio,
+          lastStop: last.stop, nextStop: next.stop,
+          heading: headingOnLine(ratio, last.stop, next.stop, segCoords, coord),
+        }
+      }
     }
 
     // last/next のどちらかが線区未所属（甲府・中津川など line_stops 未登録）で直接
@@ -390,6 +470,7 @@ function evalAt(
         status: 'running',
         ratio,
         lastStop: a, nextStop: b,
+        heading: bearingDeg([a.lat, a.lon], [b.lat, b.lon]),
       }
     }
     return { lat: null, lon: null, status: 'no_data', lastStop: a, nextStop: b }
